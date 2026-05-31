@@ -1189,28 +1189,76 @@ model FinSite {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  invoices       FinInvoice[]
-  expenseClaims  FinExpenseClaim[]
-  purchaseOrders FinPurchaseOrder[]
-  paymentAdvices FinPaymentAdvice[]
-  creditNotes    FinCreditNote[]
-  outstanding    FinOutstanding[]
-  alerts         FinAlert[]
+  invoices          FinInvoice[]
+  areas             FinArea[]
+  workOrders        FinWorkOrder[]
+  expenseClaims     FinExpenseClaim[]
+  purchaseOrders    FinPurchaseOrder[]
+  paymentAdvices    FinPaymentAdvice[]
+  creditNotes       FinCreditNote[]
+  outstanding       FinOutstanding[]
+  alerts            FinAlert[]
+  finJournalEntries FinJournalEntry[]
+  finBudgets        FinBudget[]
+  finAssets         FinAsset[]
 
   @@index([siteCode])
   @@map("FinSite")
 }
 
+// ── Finance Master: Party (Client/Vendor) ─────────────────────────────────────
+model FinParty {
+  id        Int      @id @default(autoincrement())
+  code      String?  @unique
+  name      String   @unique
+  gstin     String?
+  pan       String?
+  address   String?
+  state     String?
+  stateCode String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  invoices       FinInvoice[]
+  workOrders     FinWorkOrder[]
+  paymentAdvices FinPaymentAdvice[]
+
+  @@index([name])
+  @@map("FinParty")
+}
+
+// ── Finance Master: Area (under a Site) ──────────────────────────────────────
+model FinArea {
+  id        Int      @id @default(autoincrement())
+  siteId    Int
+  code      String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  site     FinSite      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  invoices FinInvoice[]
+
+  @@unique([siteId, code])
+  @@index([siteId])
+  @@map("FinArea")
+}
+
 model FinInvoice {
   id              Int       @id @default(autoincrement())
-  invoiceNo       String    @unique
+  invoiceNo       String
   trackingNo      String?
   poNo            String?
   siteId          Int
+  areaId          Int?
   poId            Int?
-  client          String?
-  area            String?
+  partyId         Int?
+  client          String? // legacy/free-text (kept for compatibility)
+  area            String? // legacy/free-text (kept for compatibility)
   month           String?
+  financialYear   String? // e.g. "2025-26" (for uniqueness and reporting)
   invoiceDate     DateTime  @db.Date
   eInvoiceDate    DateTime? @db.Date
   dueDate         DateTime  @db.Date
@@ -1236,19 +1284,43 @@ model FinInvoice {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  site        FinSite           @relation(fields: [siteId], references: [id])
-  po          FinPurchaseOrder? @relation(fields: [poId], references: [id])
-  payments    FinPayment[]
-  followUps   FinFollowUp[]
-  creditNotes FinCreditNote[]
-  alerts      FinAlert[]
-  outstanding FinOutstanding[]
+  party              FinParty?              @relation(fields: [partyId], references: [id])
+  site               FinSite                @relation(fields: [siteId], references: [id])
+  areaRef            FinArea?               @relation(fields: [areaId], references: [id])
+  po                 FinPurchaseOrder?      @relation(fields: [poId], references: [id])
+  payments           FinPayment[]
+  deductions         FinInvoiceDeduction[]
+  followUps          FinFollowUp[]
+  creditNotes        FinCreditNote[]
+  alerts             FinAlert[]
+  outstanding        FinOutstanding[]
+  paymentAdviceLines FinPaymentAdviceLine[]
 
+  @@unique([partyId, invoiceNo, financialYear])
   @@index([invoiceNo])
+  @@index([partyId, financialYear])
   @@index([siteId])
   @@index([status])
   @@index([dueDate])
   @@map("FinInvoice")
+}
+
+// ── Finance: Deductions (normalized; many per invoice) ───────────────────────
+model FinInvoiceDeduction {
+  id        Int      @id @default(autoincrement())
+  invoiceId Int
+  type      String // TDS | KPI | SAFETY | RETENTION | OTHER | ROUND_OFF | CREDIT_NOTE
+  amount    Float    @default(0)
+  rate      Float? // optional %
+  section   String? // e.g. TDS section
+  remarks   String?
+  createdAt DateTime @default(now())
+
+  invoice FinInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([type])
+  @@map("FinInvoiceDeduction")
 }
 
 model FinOutstanding {
@@ -1296,6 +1368,7 @@ model FinPayment {
   amount      Float    @default(0)
   paymentDate DateTime @db.Date
   paymentMode String   @default("Bank Transfer")
+  voucherNo   String?
   referenceNo String?
   remarks     String?
   createdAt   DateTime @default(now())
@@ -1304,6 +1377,134 @@ model FinPayment {
 
   @@index([invoiceId])
   @@map("FinPayment")
+}
+
+// ── Finance: Work Order master (from WO Excel) ───────────────────────────────
+model FinWorkOrder {
+  id                  Int       @id @default(autoincrement())
+  partyId             Int
+  siteId              Int?
+  workOrderNo         String
+  description         String?
+  initiationDate      DateTime? @db.Date
+  completionDate      DateTime? @db.Date
+  bidLessPercent      Float?
+  bgAmount            Float?
+  bgSource            String?
+  orderAmount         Float     @default(0)
+  unexecutedAmount    Float     @default(0)
+  bookedLastFY        Float     @default(0)
+  bookedCurrentFY     Float     @default(0)
+  toBeBookedEndFY     Float     @default(0)
+  billRaisedAmount    Float     @default(0)
+  receivedAgainstBill Float     @default(0)
+  workDoneNotBilled   Float     @default(0)
+  extensionLetter     String?
+  delayReason         String?
+  subcontractedTo     String?
+  financialYear       String?
+  status              String    @default("Active")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  party FinParty @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  site  FinSite? @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  @@unique([partyId, workOrderNo])
+  @@index([financialYear])
+  @@map("FinWorkOrder")
+}
+
+// ── Finance: Excel template & mapping layer (controlled imports) ─────────────
+model FinExcelTemplate {
+  id           Int      @id @default(autoincrement())
+  name         String
+  workbookFile String? // e.g. "ALL SITE(2024-2026)...xlsx"
+  sheetName    String?
+  headerRow    Int      @default(1)
+  isActive     Boolean  @default(true)
+  notes        String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  columns       FinExcelColumnMap[]
+  importBatches FinImportBatch[]
+
+  @@index([workbookFile])
+  @@index([sheetName])
+  @@map("FinExcelTemplate")
+}
+
+model FinExcelColumnMap {
+  id           Int      @id @default(autoincrement())
+  templateId   Int
+  sourceColumn String // exact header text (as seen in Excel)
+  targetModel  String // e.g. "FinInvoice", "FinPayment", "FinInvoiceDeduction"
+  targetField  String // e.g. "invoiceNo", "amount"
+  transform    String   @default("identity") // identity|date|float|trim|upper|lower|...
+  required     Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  template FinExcelTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, sourceColumn, targetModel, targetField])
+  @@index([templateId])
+  @@map("FinExcelColumnMap")
+}
+
+model FinImportBatch {
+  id          String   @id @default(cuid())
+  templateId  Int?
+  fileName    String
+  fileHash    String   @default("")
+  importedBy  String   @default("")
+  importedAt  DateTime @default(now())
+  status      String   @default("completed") // preview|completed|failed
+  summaryJson Json?
+
+  template FinExcelTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  rows     FinImportRow[]
+  errors   FinImportRowError[]
+
+  @@index([importedAt])
+  @@index([templateId])
+  @@map("FinImportBatch")
+}
+
+model FinImportRow {
+  id        String   @id @default(cuid())
+  batchId   String
+  sheetName String   @default("")
+  rowNumber Int      @default(0)
+  raw       Json
+  createdAt DateTime @default(now())
+
+  batch  FinImportBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  errors FinImportRowError[]
+
+  @@index([batchId])
+  @@index([sheetName])
+  @@map("FinImportRow")
+}
+
+model FinImportRowError {
+  id        String   @id @default(cuid())
+  batchId   String
+  rowId     String?
+  sheetName String   @default("")
+  rowNumber Int      @default(0)
+  column    String   @default("")
+  message   String
+  severity  String   @default("error") // error|warning
+  createdAt DateTime @default(now())
+
+  batch FinImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  row   FinImportRow?  @relation(fields: [rowId], references: [id], onDelete: SetNull)
+
+  @@index([batchId])
+  @@index([severity])
+  @@map("FinImportRowError")
 }
 
 model FinFollowUp {
@@ -1395,9 +1596,9 @@ model FinPettyCash {
 model FinPaymentAdvice {
   id          Int       @id @default(autoincrement())
   adviceNo    String    @unique
+  partyId     Int?
   siteId      Int?
   poId        Int?
-  invoiceIds  String
   totalAmount Float
   paymentDate DateTime  @db.Date
   paymentMode String    @default("Bank Transfer")
@@ -1407,11 +1608,31 @@ model FinPaymentAdvice {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  site FinSite?          @relation(fields: [siteId], references: [id])
-  po   FinPurchaseOrder? @relation(fields: [poId], references: [id])
+  party FinParty?              @relation(fields: [partyId], references: [id])
+  site  FinSite?               @relation(fields: [siteId], references: [id])
+  po    FinPurchaseOrder?      @relation(fields: [poId], references: [id])
+  lines FinPaymentAdviceLine[]
 
   @@index([adviceNo])
+  @@index([partyId])
   @@map("FinPaymentAdvice")
+}
+
+model FinPaymentAdviceLine {
+  id        Int      @id @default(autoincrement())
+  adviceId  Int
+  invoiceId Int? // Link to FinInvoice
+  billNo    String? // If invoice not yet imported
+  amount    Float
+  remarks   String?
+  createdAt DateTime @default(now())
+
+  advice  FinPaymentAdvice @relation(fields: [adviceId], references: [id], onDelete: Cascade)
+  invoice FinInvoice?      @relation(fields: [invoiceId], references: [id])
+
+  @@index([adviceId])
+  @@index([invoiceId])
+  @@map("FinPaymentAdviceLine")
 }
 
 // ── Finance – Purchase Order ────────────────────────────────────────
@@ -1540,6 +1761,156 @@ model FinAlert {
   @@map("FinAlert")
 }
 
+// ── Finance – Chart of Accounts ──────────────────────────────────────
+model FinAccount {
+  id          Int      @id @default(autoincrement())
+  accountCode String   @unique
+  name        String
+  type        String // Asset | Liability | Equity | Income | Expense
+  parentId    Int? // self-relation for hierarchy
+  isActive    Boolean  @default(true)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent       FinAccount?      @relation("AccountHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children     FinAccount[]     @relation("AccountHierarchy")
+  journalLines FinJournalLine[]
+  budgetLines  FinBudgetLine[]
+
+  @@index([type])
+  @@index([parentId])
+  @@map("FinAccount")
+}
+
+// ── Finance – Journal Entry ──────────────────────────────────────────
+model FinJournalEntry {
+  id          Int       @id @default(autoincrement())
+  entryNo     String    @unique
+  entryDate   DateTime  @db.Date
+  reference   String?
+  description String?
+  siteId      Int
+  status      String    @default("Draft") // Draft | Posted | Reversed
+  postedAt    DateTime?
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  site      FinSite          @relation(fields: [finSiteId], references: [id])
+  lines     FinJournalLine[]
+  finSiteId Int
+
+  @@index([siteId])
+  @@index([entryDate])
+  @@index([status])
+  @@map("FinJournalEntry")
+}
+
+// ── Finance – Journal Entry Lines (debit/credit) ─────────────────────
+model FinJournalLine {
+  id          Int      @id @default(autoincrement())
+  entryId     Int
+  accountId   Int
+  description String?
+  debit       Float    @default(0)
+  credit      Float    @default(0)
+  costCenter  Int? // optional cost center reference
+  createdAt   DateTime @default(now())
+
+  entry   FinJournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account FinAccount      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([entryId])
+  @@index([accountId])
+  @@map("FinJournalLine")
+}
+
+// ── Finance – Budget Plan ────────────────────────────────────────────
+model FinBudget {
+  id          Int      @id @default(autoincrement())
+  fiscalYear  String // e.g. "2025-26"
+  name        String
+  siteId      Int
+  version     String // e.g. "1.0" or "1.1"
+  status      String   @default("Draft") // Draft | Approved
+  totalAmount Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  site      FinSite         @relation(fields: [finSiteId], references: [id])
+  lines     FinBudgetLine[]
+  finSiteId Int
+
+  @@unique([siteId, fiscalYear, version])
+  @@index([fiscalYear])
+  @@index([siteId])
+  @@map("FinBudget")
+}
+
+// ── Finance – Budget Lines (12-month grid) ────────────────────────
+model FinBudgetLine {
+  id        Int      @id @default(autoincrement())
+  budgetId  Int
+  accountId Int
+  month     Int // 1-12
+  amount    Float    @default(0)
+  createdAt DateTime @default(now())
+
+  budget  FinBudget  @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  account FinAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([budgetId, accountId, month])
+  @@index([budgetId])
+  @@index([accountId])
+  @@map("FinBudgetLine")
+}
+
+// ── Finance – Fixed Asset ───────────────────────────────────────────
+model FinAsset {
+  id                 Int      @id @default(autoincrement())
+  assetCode          String   @unique
+  name               String
+  category           String // Machinery | Office | Vehicles | IT | Land | Buildings
+  serialNo           String?
+  acquisitionDate    DateTime @db.Date
+  cost               Float    @default(0)
+  salvageValue       Float    @default(0)
+  usefulLife         Int // years
+  depreciationMethod String   @default("Straight Line") // Straight Line | Double Declining
+  siteId             Int?
+  custodian          String?
+  departmentCode     String?
+  status             String   @default("Active") // Active | Disposed | Retired
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  site              FinSite?               @relation(fields: [finSiteId], references: [id])
+  depreciationLines FinAssetDepreciation[]
+  finSiteId         Int?
+
+  @@index([siteId])
+  @@index([category])
+  @@index([status])
+  @@map("FinAsset")
+}
+
+// ── Finance – Fixed Asset Depreciation ───────────────────────────────
+model FinAssetDepreciation {
+  id        Int      @id @default(autoincrement())
+  assetId   Int
+  period    String // YYYY-MM for monthly records
+  amount    Float    @default(0)
+  bookValue Float    @default(0)
+  createdAt DateTime @default(now())
+
+  asset FinAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, period])
+  @@index([assetId])
+  @@map("FinAssetDepreciation")
+}
+
 // ── Sales – Tax Invoice ─────────────────────────────────────────────
 model SalesTaxInvoice {
   id                Int       @id @default(autoincrement())
@@ -1600,4 +1971,22 @@ model SalesTaxInvoiceItem {
   invoice SalesTaxInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@map("SalesTaxInvoiceItem")
+}
+
+// ── Profit & Loss Account ────────────────────────────────────────────
+model ProfitLossEntry {
+  id          Int      @id @default(autoincrement())
+  site        String   // e.g. "Atmastco", "Balco", "Birla", "Hilti", "Workshop"
+  month       String   // e.g. "April-25", "May-25"
+  side        String   // "debit" or "credit"
+  category    String   // e.g. "Purchase Accounts", "Direct Expenses", "Indirect Expenses", "Sales Accounts", "Indirect Incomes"
+  particular  String   // line item name
+  amount      Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([site])
+  @@index([month])
+  @@index([category])
+  @@map("ProfitLossEntry")
 }

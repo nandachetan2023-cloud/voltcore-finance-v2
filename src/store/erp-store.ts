@@ -7,8 +7,8 @@ export const MODULE_TREE: Record<string, string[]> = {
   organization: ['organization', 'departments', 'designations', 'holidays', 'leave-policies', 'attendance-rules', 'checklist-templates', 'employee-documents'],
   hrms: ['hrms', 'employee-analytics', 'employees', 'attendance', 'biometric', 'leave', 'shift', 'timesheet', 'payroll', 'training', 'recruitment', 'onboarding', 'offboarding', 'exit-management'],
   procurement: ['procurement', 'purchases', 'expenses'],
-  finance: ['finance'],
-  sales: ['sales'],
+  finance: ['finance', 'finance-dashboard', 'fin-home', 'ledger', 'journal-entries', 'accounts-payable', 'accounts-receivable', 'bank-cash', 'budget', 'taxation', 'create-journal-entry', 'fin-sites', 'fin-parties', 'fin-invoices', 'fin-purchase-orders', 'fin-petty-cash', 'fin-assets', 'fin-profit-loss'],
+  sales: ['sales', 'sales-tax-invoices'],
   projects: ['projects', 'project-list', 'sites'],
   assets: ['assets', 'equipment', 'permits', 'safety', 'subcontractors'],
   // A dedicated "self-service" group for employees
@@ -160,7 +160,25 @@ export const SUB_MODULES: Record<string, NavItem[]> = {
     { id: 'expenses', icon: 'Receipt', label: 'Expenses', badge: 3, section: 'Procurement' },
   ],
   sales: [
-
+    { id: 'sales-tax-invoices', icon: 'FileText', label: 'Tax Invoices', section: 'Sales' },
+  ],
+  finance: [
+    { id: 'finance-dashboard', icon: 'BarChart3', label: 'Finance Dashboard', section: 'Finance' },
+    { id: 'fin-sites', icon: 'MapPin', label: 'Sites', section: 'Masters' },
+    { id: 'fin-parties', icon: 'Users', label: 'Parties (Clients/Vendors)', section: 'Masters' },
+    { id: 'ledger', icon: 'BookOpen', label: 'Chart of Accounts', section: 'Accounting' },
+    { id: 'journal-entries', icon: 'FileText', label: 'Journal Entries', section: 'Accounting' },
+    { id: 'create-journal-entry', icon: 'FilePlus', label: 'Create Journal Entry', section: 'Accounting' },
+    { id: 'fin-invoices', icon: 'FileText', label: 'Site Invoices', section: 'Billing' },
+    { id: 'accounts-payable', icon: 'ArrowUpCircle', label: 'Accounts Payable', section: 'Billing' },
+    { id: 'accounts-receivable', icon: 'ArrowDownCircle', label: 'Accounts Receivable', section: 'Billing' },
+    { id: 'fin-purchase-orders', icon: 'ShoppingCart', label: 'Purchase Orders', section: 'Procurement' },
+    { id: 'fin-petty-cash', icon: 'Wallet', label: 'Petty Cash', section: 'Cash' },
+    { id: 'bank-cash', icon: 'Landmark', label: 'Bank & Cash', section: 'Cash' },
+    { id: 'budget', icon: 'Target', label: 'Budget', section: 'Planning' },
+    { id: 'taxation', icon: 'Receipt', label: 'Taxation', section: 'Compliance' },
+    { id: 'fin-assets', icon: 'Package', label: 'Fixed Assets', section: 'Assets' },
+    { id: 'fin-profit-loss', icon: 'TrendingUp', label: 'Profit & Loss', section: 'Reports' },
   ],
   projects: [
     { id: 'project-list', icon: 'FolderKanban', label: 'All Projects', section: 'Projects' },
@@ -215,7 +233,25 @@ export const MODULE_CONFIG: Record<string, ModuleConfig> = {
   hrms: { title: 'HRMS', breadcrumb: 'VoltCore ERP › Human Resources' },
   procurement: { title: 'Procurement', breadcrumb: 'VoltCore ERP › Procurement' },
   sales: { title: 'Sales', breadcrumb: 'VoltCore ERP › Sales' },
+  'sales-tax-invoices': { title: 'Sales Tax Invoices', breadcrumb: 'Sales › Tax Invoices' },
   finance: { title: 'Finance', breadcrumb: 'VoltCore ERP › Finance' },
+  'finance-dashboard': { title: 'Finance Dashboard', breadcrumb: 'Finance › Dashboard' },
+  'fin-home': { title: 'Finance Home', breadcrumb: 'Finance › Home' },
+  'ledger': { title: 'Chart of Accounts', breadcrumb: 'Finance › Ledger' },
+  'journal-entries': { title: 'Journal Entries', breadcrumb: 'Finance › Journal Entries' },
+  'create-journal-entry': { title: 'Create Journal Entry', breadcrumb: 'Finance › New Journal Entry' },
+  'accounts-payable': { title: 'Accounts Payable', breadcrumb: 'Finance › Accounts Payable' },
+  'accounts-receivable': { title: 'Accounts Receivable', breadcrumb: 'Finance › Accounts Receivable' },
+  'bank-cash': { title: 'Bank & Cash', breadcrumb: 'Finance › Bank & Cash' },
+  'budget': { title: 'Budget', breadcrumb: 'Finance › Budget' },
+  'taxation': { title: 'Taxation', breadcrumb: 'Finance › Taxation' },
+  'fin-sites': { title: 'Finance Sites', breadcrumb: 'Finance › Sites' },
+  'fin-parties': { title: 'Party Master', breadcrumb: 'Finance › Parties' },
+  'fin-invoices': { title: 'Site Invoices', breadcrumb: 'Finance › Invoices' },
+  'fin-purchase-orders': { title: 'Purchase Orders', breadcrumb: 'Finance › Purchase Orders' },
+  'fin-petty-cash': { title: 'Petty Cash', breadcrumb: 'Finance › Petty Cash' },
+  'fin-assets': { title: 'Fixed Assets', breadcrumb: 'Finance › Fixed Assets' },
+  'fin-profit-loss': { title: 'Profit & Loss', breadcrumb: 'Finance › Profit & Loss Account' },
   projects: { title: 'Projects', breadcrumb: 'VoltCore ERP › Projects' },
   assets: { title: 'Assets', breadcrumb: 'VoltCore ERP › Assets & Operations' },
   system: { title: 'System', breadcrumb: 'VoltCore ERP › System' },
@@ -277,10 +313,10 @@ export const MODULE_CONFIG: Record<string, ModuleConfig> = {
 };
 
 // Modules with sub-modules (clicking them shows sub-nav instead of a page)
-export const EXPANDABLE_MODULES = ['organization', 'hrms', 'procurement', 'sales', 'projects', 'assets', 'system', 'self-service', 'reports'];
+export const EXPANDABLE_MODULES = ['organization', 'hrms', 'procurement', 'sales', 'finance', 'projects', 'assets', 'system', 'self-service', 'reports'];
 
 // Main modules that have their own page (no sub-nav)
-export const PAGE_MODULES = ['dashboard', 'finance'];
+export const PAGE_MODULES = ['dashboard'];
 
 // Reverse lookup: given a sub-module id, find its parent module
 const PARENT_MAP: Record<string, string> = {};

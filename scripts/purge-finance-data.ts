@@ -47,6 +47,7 @@ async function main() {
     await safeDeleteMany('FinAlert', () => prisma.finAlert.deleteMany())
     await safeDeleteMany('FinCreditNote', () => prisma.finCreditNote.deleteMany())
     await safeDeleteMany('FinPOItem', () => prisma.finPOItem.deleteMany())
+    await safeDeleteMany('FinPaymentAdviceLine', () => prisma.finPaymentAdviceLine.deleteMany())
     await safeDeleteMany('FinPurchaseOrder', () => prisma.finPurchaseOrder.deleteMany())
     await safeDeleteMany('FinPaymentAdvice', () => prisma.finPaymentAdvice.deleteMany())
     await safeDeleteMany('FinPettyCash', () => prisma.finPettyCash.deleteMany())

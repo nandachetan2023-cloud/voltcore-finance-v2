@@ -39,6 +39,7 @@ async function main() {
     'FinCreditNote',
     'FinPOItem',
     'FinPurchaseOrder',
+    'FinPaymentAdviceLine',
     'FinPaymentAdvice',
     'FinPettyCash',
     'FinExpenseItem',

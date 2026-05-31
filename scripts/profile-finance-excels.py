@@ -46,8 +46,10 @@ def _guess_header_row(ws, max_scan_rows: int = 40, max_scan_cols: int = 400) -> 
 
     best: Optional[HeaderGuess] = None
 
-    for r in range(1, scan_rows + 1):
-        row_vals = [ws.cell(r, c).value for c in range(1, scan_cols + 1)]
+    # Use iter_rows for speed (cell() access is slow in openpyxl)
+    rows_iter = ws.iter_rows(min_row=1, max_row=scan_rows, min_col=1, max_col=scan_cols, values_only=True)
+    for r, row_vals in enumerate(rows_iter, start=1):
+        row_vals = list(row_vals)
         headers = [_norm_header(v) for v in row_vals]
         nonempty = sum(1 for h in headers if h != "")
 
@@ -106,6 +108,36 @@ def _dedupe_headers(headers: List[str]) -> List[str]:
     return out
 
 
+def _effective_max_col(ws, max_scan_rows: int = 60) -> int:
+    """
+    openpyxl's ws.max_column can be huge due to formatting; derive a practical used column count
+    by scanning the first N rows and taking the last non-empty cell index.
+
+    This aims to capture ALL actual data columns without iterating 16k columns per sheet.
+    """
+    max_row = int(ws.max_row or 0)
+    if max_row <= 0:
+        return 0
+
+    scan_rows = min(max_row, max_scan_rows)
+    max_col_seen = 0
+    for row in ws.iter_rows(min_row=1, max_row=scan_rows, values_only=True):
+        # Trim trailing empties
+        last = 0
+        for idx in range(len(row), 0, -1):
+            if not _is_empty_cell(row[idx - 1]):
+                last = idx
+                break
+        if last > max_col_seen:
+            max_col_seen = last
+
+    # Fallback to at least 1 if sheet has structure but empties in the first rows
+    if max_col_seen == 0:
+        max_col_seen = min(int(ws.max_column or 0), 50)
+
+    return max_col_seen
+
+
 def _sheet_preview_rows(ws, start_row: int, rows: int, cols: int) -> List[List[str]]:
     max_row = int(ws.max_row or 0)
     max_col = int(ws.max_column or 0)
@@ -144,23 +176,34 @@ def profile_workbook(path: Path) -> Dict[str, Any]:
     for sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
         max_row = int(ws.max_row or 0)
+        eff_col = _effective_max_col(ws)
         max_col = int(ws.max_column or 0)
 
-        guess = _guess_header_row(ws)
+        guess = _guess_header_row(ws, max_scan_cols=min(eff_col or 0, 600) or 200)
         header_row = guess.row_idx if guess else 1
 
-        # Capture ALL columns up to max_col (don’t miss any)
-        raw_headers = [_norm_header(ws.cell(header_row, c).value) for c in range(1, max_col + 1)]
+        # Capture ALL columns up to effective max col (derived from actual non-empty cells)
+        # Using iter_rows avoids slow per-cell access.
+        eff_col = max(eff_col, 0)
+        if eff_col <= 0:
+            raw_headers = []
+        else:
+            header_vals = next(
+                ws.iter_rows(min_row=header_row, max_row=header_row, min_col=1, max_col=eff_col, values_only=True),
+                (),
+            )
+            raw_headers = [_norm_header(v) for v in list(header_vals)]
         headers = _dedupe_headers(raw_headers)
 
         # Also capture the top rows so multi-row headers can be reconstructed manually if needed
-        top_rows = _sheet_preview_rows(ws, start_row=1, rows=min(8, max_row if max_row else 8), cols=min(max_col, 60))
+        top_rows = _sheet_preview_rows(ws, start_row=1, rows=min(8, max_row if max_row else 8), cols=min(eff_col or 0, 60))
 
         info["sheets"].append(
             {
                 "name": sheet_name,
                 "max_row": max_row,
                 "max_col": max_col,
+                "effective_max_col": eff_col,
                 "header_row_guess": header_row,
                 "header_score": round(float(guess.score), 3) if guess else None,
                 "columns": headers,
@@ -223,4 +266,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
