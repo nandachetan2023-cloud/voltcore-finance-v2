@@ -1,0 +1,1603 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AttendanceLog {
+  id                Int       @id @default(autoincrement())
+  employeeId        Int
+  logDate           DateTime
+  punchIn           DateTime?
+  punchOut          DateTime?
+  status            String    @default("present")
+  lateMinutes       Int       @default(0)
+  fineAmount        Decimal   @default(0) @db.Decimal(10, 2)
+  biometricDeviceId String?
+  biometricLogId    String?
+  source            String    @default("manual")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime
+  Employee          Employee  @relation(fields: [employeeId], references: [id])
+}
+
+model BiometricRawLog {
+  id          Int       @id @default(autoincrement())
+  empCode     String
+  enrolledId  String?
+  name        String?
+  punchDate   DateTime
+  deviceId    String?
+  mFlag       String?
+  rawJson     Json
+  processed   Boolean   @default(false)
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  siteId      String?
+
+  @@index([empCode, punchDate])
+  @@index([enrolledId])
+  @@index([processed])
+  @@index([siteId])
+}
+
+model BiometricSyncLog {
+  id               Int      @id @default(autoincrement())
+  lastRecord       String
+  syncType         String   @default("incremental")
+  recordsFetched   Int      @default(0)
+  recordsProcessed Int      @default(0)
+  status           String   @default("success")
+  errorMessage     String?
+  createdAt        DateTime @default(now())
+  siteId           String?
+
+  @@index([siteId])
+}
+
+model Branch {
+  id             Int              @id @default(autoincrement())
+  name           String           @unique
+  address        String?
+  Employee       Employee[]
+  Warehouse      Warehouse[]
+  Holiday        Holiday[]
+  AttendanceRule AttendanceRule[]
+}
+
+model Customer {
+  id              Int               @id @default(autoincrement())
+  name            String
+  contactPerson   String?
+  email           String?
+  phone           String?
+  address         String?
+  city            String?
+  state           String?
+  pincode         String?
+  gstin           String?
+  stateCode       String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime
+  Invoice         Invoice[]
+  Quotation       Quotation[]
+  SalesOrder      SalesOrder[]
+  SalesTaxInvoice SalesTaxInvoice[]
+}
+
+model Department {
+  id                Int                 @id @default(autoincrement())
+  name              String              @unique
+  code              String              @unique
+  Employee          Employee[]
+  AttendanceRule    AttendanceRule[]
+  LeavePolicy       LeavePolicy[]
+  ChecklistTemplate ChecklistTemplate[]
+}
+
+model Designation {
+  id                Int                 @id @default(autoincrement())
+  name              String              @unique
+  Employee          Employee[]
+  LeavePolicy       LeavePolicy[]
+  ChecklistTemplate ChecklistTemplate[]
+}
+
+model Employee {
+  id                        Int                         @id @default(autoincrement())
+  employeeCode              String                      @unique
+  tokenNumber               String?                     @unique
+  workmenSlNo               String?
+  monthlyGrossSalary        Decimal?                    @db.Decimal(15, 2)
+  natureOfDesignation       String?
+  userId                    Int?                        @unique
+  firstName                 String
+  middleName                String?
+  lastName                  String
+  email                     String                      @unique
+  phone                     String
+  alternatePhone            String?
+  dateOfBirth               DateTime
+  gender                    String
+  maritalStatus             String?
+  bloodGroup                String?
+  personalEmail             String?
+  currentAddress            String
+  currentCity               String
+  currentState              String
+  currentPincode            String
+  permanentAddress          String?
+  permanentCity             String?
+  permanentState            String?
+  permanentPincode          String?
+  departmentId              Int
+  designationId             Int
+  branchId                  Int
+  reportingManagerId        Int?
+  dateOfJoining             DateTime
+  confirmationDate          DateTime?
+  employmentType            String
+  employmentStatus          String
+  probationMonths           Int                         @default(6)
+  noticePeriodDays          Int                         @default(30)
+  separationDate            DateTime?
+  separationType            String?
+  separationReason          String?
+  panNumber                 String?
+  aadharNumber              String?
+  uanNumber                 String?
+  esicNumber                String?
+  bankName                  String?
+  bankAccount               String?
+  bankIfsc                  String?
+  fatherName                String?
+  emergencyContactName      String?
+  emergencyContactRelation  String?
+  emergencyContactPhone     String?
+  isActive                  Boolean                     @default(true)
+  isDeleted                 Boolean                     @default(false)
+  gradeId                   Int?
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime
+  AttendanceLog             AttendanceLog[]
+  Branch                    Branch                      @relation(fields: [branchId], references: [id])
+  Department                Department                  @relation(fields: [departmentId], references: [id])
+  Designation               Designation                 @relation(fields: [designationId], references: [id])
+  Grade                     Grade?                      @relation(fields: [gradeId], references: [id])
+  Employee                  Employee?                   @relation("EmployeeToEmployee", fields: [reportingManagerId], references: [id])
+  other_Employee            Employee[]                  @relation("EmployeeToEmployee")
+  User                      User?                       @relation(fields: [userId], references: [id])
+  LeaveRequest              LeaveRequest[]
+  PayrollItem               PayrollItem[]
+  SalaryStructureAssignment SalaryStructureAssignment[]
+  ShiftAssignment           ShiftAssignment[]
+  EmployeeRequest           EmployeeRequest[]
+  OnboardingChecklist       OnboardingChecklist[]
+  Resignation               Resignation[]
+}
+
+model Invoice {
+  id           Int           @id @default(autoincrement())
+  invoiceNo    String        @unique
+  invoiceDate  DateTime
+  customerId   Int
+  salesOrderId Int?
+  status       String        @default("draft")
+  totalAmount  Decimal       @db.Decimal(15, 2)
+  paidAmount   Decimal       @default(0) @db.Decimal(15, 2)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime
+  Customer     Customer      @relation(fields: [customerId], references: [id])
+  SalesOrder   SalesOrder?   @relation(fields: [salesOrderId], references: [id])
+  InvoiceItem  InvoiceItem[]
+}
+
+model InvoiceItem {
+  id        Int     @id @default(autoincrement())
+  invoiceId Int
+  itemId    Int
+  qty       Decimal @db.Decimal(15, 3)
+  rate      Decimal @db.Decimal(15, 2)
+  amount    Decimal @db.Decimal(15, 2)
+  Invoice   Invoice @relation(fields: [invoiceId], references: [id])
+  Item      Item    @relation(fields: [itemId], references: [id])
+}
+
+model Item {
+  id                          Int                 @id @default(autoincrement())
+  sku                         String              @unique
+  name                        String
+  description                 String?
+  categoryId                  Int?
+  type                        String              @default("finished_goods")
+  uomId                       Int
+  purchaseUomId               Int?
+  salesUomId                  Int?
+  hsnSacCode                  String?
+  costPrice                   Decimal             @default(0.00) @db.Decimal(15, 2)
+  sellingPrice                Decimal             @default(0.00) @db.Decimal(15, 2)
+  reorderLevel                Decimal             @default(0.00) @db.Decimal(15, 3)
+  reorderQty                  Decimal             @default(0.00) @db.Decimal(15, 3)
+  trackInventory              Boolean             @default(true)
+  trackBatch                  Boolean             @default(false)
+  trackSerial                 Boolean             @default(false)
+  valuationMethod             String              @default("weighted_avg")
+  imagePath                   String?
+  isActive                    Boolean             @default(true)
+  isDeleted                   Boolean             @default(false)
+  createdAt                   DateTime            @default(now())
+  updatedAt                   DateTime
+  InvoiceItem                 InvoiceItem[]
+  ItemCategory                ItemCategory?       @relation(fields: [categoryId], references: [id])
+  Uom_Item_purchaseUomIdToUom Uom?                @relation("Item_purchaseUomIdToUom", fields: [purchaseUomId], references: [id])
+  Uom_Item_salesUomIdToUom    Uom?                @relation("Item_salesUomIdToUom", fields: [salesUomId], references: [id])
+  Uom_Item_uomIdToUom         Uom                 @relation("Item_uomIdToUom", fields: [uomId], references: [id])
+  PurchaseOrderItem           PurchaseOrderItem[]
+  QuotationItem               QuotationItem[]
+  SalesOrderItem              SalesOrderItem[]
+  StockEntryLine              StockEntryLine[]
+  StockLedger                 StockLedger[]
+}
+
+model ItemCategory {
+  id   Int     @id @default(autoincrement())
+  name String  @unique
+  code String? @unique
+  Item Item[]
+}
+
+model LeaveRequest {
+  id              Int       @id @default(autoincrement())
+  employeeId      Int
+  leaveType       String
+  fromDate        DateTime
+  toDate          DateTime
+  days            Decimal   @default(1.0) @db.Decimal(5, 1)
+  reason          String?
+  status          String    @default("pending")
+  currentStep     Int       @default(1)
+  appliedDate     DateTime  @default(now())
+  approvedBy      Int?
+  approvedDate    DateTime?
+  rejectedBy      Int?
+  rejectedDate    DateTime?
+  rejectionReason String?
+  isDeleted       Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime
+  Employee        Employee  @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId, status])
+  @@index([fromDate, toDate])
+}
+
+model PayrollItem {
+  id                  Int        @id @default(autoincrement())
+  payrollRunId        Int
+  employeeId          Int
+  workingDays         Int        @default(26)
+  presentDays         Int        @default(0)
+  paidLeaveDays       Int        @default(0)
+  lopDays             Int        @default(0)
+  otHours             Decimal    @default(0) @db.Decimal(5, 2)
+  basicSalary         Decimal    @default(0) @db.Decimal(15, 2)
+  hra                 Decimal    @default(0) @db.Decimal(15, 2)
+  conveyanceAllowance Decimal    @default(0) @db.Decimal(15, 2)
+  medicalAllowance    Decimal    @default(0) @db.Decimal(15, 2)
+  specialAllowance    Decimal    @default(0) @db.Decimal(15, 2)
+  otAmount            Decimal    @default(0) @db.Decimal(15, 2)
+  grossEarning        Decimal    @db.Decimal(15, 2)
+  pfDeduction         Decimal    @default(0) @db.Decimal(15, 2)
+  esiDeduction        Decimal    @default(0) @db.Decimal(15, 2)
+  ptDeduction         Decimal    @default(0) @db.Decimal(15, 2)
+  tdsDeduction        Decimal    @default(0) @db.Decimal(15, 2)
+  lopDeduction        Decimal    @default(0) @db.Decimal(15, 2)
+  otherDeductions     Decimal    @default(0) @db.Decimal(15, 2)
+  totalDeduction      Decimal    @db.Decimal(15, 2)
+  netPay              Decimal    @db.Decimal(15, 2)
+  status              String     @default("pending")
+  payslipGenerated    Boolean    @default(false)
+  payslipPath         String?
+  remarks             String?
+  details             Json?
+  Employee            Employee   @relation(fields: [employeeId], references: [id])
+  PayrollRun          PayrollRun @relation(fields: [payrollRunId], references: [id])
+
+  @@index([employeeId, payrollRunId])
+}
+
+model PayrollRun {
+  id             Int           @id @default(autoincrement())
+  name           String
+  month          Int
+  year           Int
+  payrollType    String        @default("non-compliance") // "compliance" or "non-compliance"
+  status         String        @default("draft")
+  totalEmployees Int           @default(0)
+  totalGross     Decimal       @default(0) @db.Decimal(15, 2)
+  totalNet       Decimal       @default(0) @db.Decimal(15, 2)
+  processedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime
+  PayrollItem    PayrollItem[]
+
+  @@index([month, year, status])
+  @@index([payrollType])
+}
+
+model PurchaseOrder {
+  id                Int                 @id @default(autoincrement())
+  poNo              String              @unique
+  poDate            DateTime
+  vendorId          Int
+  warehouseId       Int
+  status            String              @default("draft")
+  subtotal          Decimal             @db.Decimal(15, 2)
+  taxAmount         Decimal             @db.Decimal(15, 2)
+  totalAmount       Decimal             @db.Decimal(15, 2)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime
+  Vendor            Vendor              @relation(fields: [vendorId], references: [id])
+  Warehouse         Warehouse           @relation(fields: [warehouseId], references: [id])
+  PurchaseOrderItem PurchaseOrderItem[]
+}
+
+model PurchaseOrderItem {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int
+  itemId          Int
+  qty             Decimal       @db.Decimal(15, 3)
+  rate            Decimal       @db.Decimal(15, 2)
+  amount          Decimal       @db.Decimal(15, 2)
+  receivedQty     Decimal       @default(0) @db.Decimal(15, 3)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime
+  Item            Item          @relation(fields: [itemId], references: [id])
+  PurchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+}
+
+model Quotation {
+  id            Int             @id @default(autoincrement())
+  quotationNo   String          @unique
+  quotationDate DateTime
+  customerId    Int
+  validUntil    DateTime?
+  status        String          @default("draft")
+  subtotal      Decimal         @db.Decimal(15, 2)
+  taxAmount     Decimal         @db.Decimal(15, 2)
+  totalAmount   Decimal         @db.Decimal(15, 2)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime
+  Customer      Customer        @relation(fields: [customerId], references: [id])
+  QuotationItem QuotationItem[]
+  SalesOrder    SalesOrder[]
+}
+
+model QuotationItem {
+  id          Int       @id @default(autoincrement())
+  quotationId Int
+  itemId      Int
+  qty         Decimal   @db.Decimal(15, 3)
+  rate        Decimal   @db.Decimal(15, 2)
+  amount      Decimal   @db.Decimal(15, 2)
+  Item        Item      @relation(fields: [itemId], references: [id])
+  Quotation   Quotation @relation(fields: [quotationId], references: [id])
+}
+
+model SalaryComponent {
+  id                  Int                   @id @default(autoincrement())
+  name                String
+  code                String                @unique
+  type                String                @default("earning")
+  calculationType     String                @default("fixed")
+  formula             String?
+  defaultValue        Decimal               @default(0) @db.Decimal(15, 2)
+  isTaxable           Boolean               @default(true)
+  affectsGross        Boolean               @default(true)
+  displayOrder        Int                   @default(0)
+  isActive            Boolean               @default(true)
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime
+  SalaryStructureItem SalaryStructureItem[]
+}
+
+model SalaryStructure {
+  id                        Int                         @id @default(autoincrement())
+  name                      String                      @unique
+  description               String?
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime
+  SalaryStructureAssignment SalaryStructureAssignment[]
+  SalaryStructureItem       SalaryStructureItem[]
+}
+
+model SalaryStructureAssignment {
+  id                Int             @id @default(autoincrement())
+  employeeId        Int
+  salaryStructureId Int
+  effectiveFrom     DateTime
+  baseSalary        Decimal         @db.Decimal(15, 2)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime
+  Employee          Employee        @relation(fields: [employeeId], references: [id])
+  SalaryStructure   SalaryStructure @relation(fields: [salaryStructureId], references: [id])
+}
+
+model SalaryStructureItem {
+  id                Int             @id @default(autoincrement())
+  salaryStructureId Int
+  componentId       Int
+  fixedAmount       Decimal         @default(0) @db.Decimal(15, 2)
+  formula           String?
+  SalaryComponent   SalaryComponent @relation(fields: [componentId], references: [id])
+  SalaryStructure   SalaryStructure @relation(fields: [salaryStructureId], references: [id])
+}
+
+model SalesOrder {
+  id             Int              @id @default(autoincrement())
+  soNo           String           @unique
+  soDate         DateTime
+  customerId     Int
+  quotationId    Int?
+  status         String           @default("draft")
+  totalAmount    Decimal          @db.Decimal(15, 2)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime
+  Invoice        Invoice[]
+  Customer       Customer         @relation(fields: [customerId], references: [id])
+  Quotation      Quotation?       @relation(fields: [quotationId], references: [id])
+  SalesOrderItem SalesOrderItem[]
+}
+
+model SalesOrderItem {
+  id           Int        @id @default(autoincrement())
+  salesOrderId Int
+  itemId       Int
+  qty          Decimal    @db.Decimal(15, 3)
+  rate         Decimal    @db.Decimal(15, 2)
+  amount       Decimal    @db.Decimal(15, 2)
+  Item         Item       @relation(fields: [itemId], references: [id])
+  SalesOrder   SalesOrder @relation(fields: [salesOrderId], references: [id])
+}
+
+model Shift {
+  id              Int               @id @default(autoincrement())
+  name            String
+  type            String            @default("fixed")
+  startTime       String
+  endTime         String
+  crossesMidnight Boolean           @default(false)
+  breakMinutes    Int               @default(60)
+  graceMinutes    Int               @default(15)
+  otThresholdMin  Int               @default(30)
+  weekOffDays     Int[]
+  isActive        Boolean           @default(true)
+  isDeleted       Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime
+  ShiftAssignment ShiftAssignment[]
+  AttendanceRule  AttendanceRule[]
+}
+
+model ShiftAssignment {
+  id            Int       @id @default(autoincrement())
+  employeeId    Int
+  shiftId       Int
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime
+  Employee      Employee  @relation(fields: [employeeId], references: [id])
+  Shift         Shift     @relation(fields: [shiftId], references: [id])
+}
+
+model StockEntry {
+  id                                              Int              @id @default(autoincrement())
+  entryNo                                         String           @unique
+  postingDate                                     DateTime
+  type                                            String           @default("receipt")
+  fromWarehouseId                                 Int?
+  toWarehouseId                                   Int?
+  referenceType                                   String?
+  referenceNo                                     String?
+  status                                          String           @default("draft")
+  createdAt                                       DateTime         @default(now())
+  updatedAt                                       DateTime
+  Warehouse_StockEntry_fromWarehouseIdToWarehouse Warehouse?       @relation("StockEntry_fromWarehouseIdToWarehouse", fields: [fromWarehouseId], references: [id])
+  Warehouse_StockEntry_toWarehouseIdToWarehouse   Warehouse?       @relation("StockEntry_toWarehouseIdToWarehouse", fields: [toWarehouseId], references: [id])
+  StockEntryLine                                  StockEntryLine[]
+  StockLedger                                     StockLedger[]
+}
+
+model StockEntryLine {
+  id           Int        @id @default(autoincrement())
+  stockEntryId Int
+  itemId       Int
+  qty          Decimal    @db.Decimal(15, 3)
+  rate         Decimal    @db.Decimal(15, 2)
+  Item         Item       @relation(fields: [itemId], references: [id])
+  StockEntry   StockEntry @relation(fields: [stockEntryId], references: [id])
+}
+
+model StockLedger {
+  id           Int        @id @default(autoincrement())
+  itemId       Int
+  warehouseId  Int
+  stockEntryId Int
+  qtyChange    Decimal    @db.Decimal(15, 3)
+  balanceQty   Decimal    @db.Decimal(15, 3)
+  postingDate  DateTime
+  createdAt    DateTime   @default(now())
+  Item         Item       @relation(fields: [itemId], references: [id])
+  StockEntry   StockEntry @relation(fields: [stockEntryId], references: [id])
+  Warehouse    Warehouse  @relation(fields: [warehouseId], references: [id])
+}
+
+model Uom {
+  id                           Int    @id @default(autoincrement())
+  name                         String @unique
+  code                         String @unique
+  Item_Item_purchaseUomIdToUom Item[] @relation("Item_purchaseUomIdToUom")
+  Item_Item_salesUomIdToUom    Item[] @relation("Item_salesUomIdToUom")
+  Item_Item_uomIdToUom         Item[] @relation("Item_uomIdToUom")
+}
+
+model User {
+  id                 Int              @id @default(autoincrement())
+  name               String
+  email              String           @unique
+  password           String
+  phone              String?
+  profilePhotoPath   String?
+  isActive           Boolean          @default(true)
+  mustChangePassword Boolean          @default(false)
+  lastActiveAt       DateTime?
+  preferences        Json?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime
+  Employee           Employee?
+  WorkflowAction     WorkflowAction[]
+}
+
+model Vendor {
+  id            Int             @id @default(autoincrement())
+  vendorCode    String          @unique
+  vendorName    String
+  contactPerson String?
+  email         String?
+  phone         String?
+  address       String?
+  city          String?
+  state         String?
+  pincode       String?
+  isActive      Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime
+  PurchaseOrder PurchaseOrder[]
+}
+
+model Warehouse {
+  id                                               Int                 @id @default(autoincrement())
+  name                                             String              @unique
+  code                                             String              @unique
+  branchId                                         Int
+  type                                             String              @default("regular")
+  address                                          String?
+  createdAt                                        DateTime            @default(now())
+  updatedAt                                        DateTime
+  PurchaseOrder                                    PurchaseOrder[]
+  StockEntry_StockEntry_fromWarehouseIdToWarehouse StockEntry[]        @relation("StockEntry_fromWarehouseIdToWarehouse")
+  StockEntry_StockEntry_toWarehouseIdToWarehouse   StockEntry[]        @relation("StockEntry_toWarehouseIdToWarehouse")
+  StockLedger                                      StockLedger[]
+  Branch                                           Branch              @relation(fields: [branchId], references: [id])
+  WarehouseLocation                                WarehouseLocation[]
+}
+
+model WarehouseLocation {
+  id          Int       @id @default(autoincrement())
+  warehouseId Int
+  name        String
+  code        String
+  Warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+}
+
+model WorkflowAction {
+  id               Int              @id @default(autoincrement())
+  instanceId       Int
+  actionByUserId   Int
+  action           String
+  comment          String?
+  createdAt        DateTime         @default(now())
+  User             User             @relation(fields: [actionByUserId], references: [id])
+  WorkflowInstance WorkflowInstance @relation(fields: [instanceId], references: [id])
+}
+
+model WorkflowDefinition {
+  id               Int                @id @default(autoincrement())
+  name             String
+  entityType       String
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime
+  WorkflowInstance WorkflowInstance[]
+}
+
+model WorkflowInstance {
+  id                 Int                @id @default(autoincrement())
+  definitionId       Int
+  entityId           Int
+  status             String             @default("pending")
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime
+  WorkflowAction     WorkflowAction[]
+  WorkflowDefinition WorkflowDefinition @relation(fields: [definitionId], references: [id])
+}
+
+model JobOpening {
+  id            Int      @id @default(autoincrement())
+  position      String
+  designationId Int?
+  site          String
+  openings      Int
+  applications  Int      @default(0)
+  priority      String
+  status        String   @default("Open")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime
+}
+
+model Certification {
+  id           Int      @id @default(autoincrement())
+  empId        String
+  employeeName String
+  name         String
+  issuedBy     String
+  issueDate    String
+  expiryDate   String
+  status       String   @default("Valid")
+  filePath     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime
+}
+
+model TrainingSession {
+  id        Int      @id @default(autoincrement())
+  title     String
+  site      String
+  trainer   String
+  date      String
+  duration  String
+  attendees Int      @default(0)
+  status    String   @default("Scheduled")
+  createdAt DateTime @default(now())
+  updatedAt DateTime
+}
+
+model Holiday {
+  id           Int      @id @default(autoincrement())
+  name         String
+  date         DateTime
+  type         String   @default("public")
+  description  String?
+  isRecurring  Boolean  @default(false)
+  applicableTo String   @default("all")
+  branchId     Int?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime
+  Branch       Branch?  @relation(fields: [branchId], references: [id])
+
+  @@index([date])
+  @@index([branchId])
+}
+
+model LeavePolicy {
+  id                           Int          @id @default(autoincrement())
+  name                         String
+  code                         String       @unique
+  leaveType                    String
+  annualQuota                  Decimal      @default(0) @db.Decimal(5, 1)
+  carryForward                 Boolean      @default(false)
+  maxCarryForward              Decimal      @default(0) @db.Decimal(5, 1)
+  encashable                   Boolean      @default(false)
+  maxEncashment                Decimal      @default(0) @db.Decimal(5, 1)
+  minDaysNotice                Int          @default(0)
+  maxConsecutiveDays           Int          @default(0)
+  applicableAfterMonths        Int          @default(0)
+  applicableGender             String       @default("all")
+  applicableTo                 String       @default("all")
+  departmentId                 Int?
+  designationId                Int?
+  requiresDocument             Boolean      @default(false)
+  isActive                     Boolean      @default(true)
+  createdAt                    DateTime     @default(now())
+  updatedAt                    DateTime
+  // Earned Leave specific settings
+  earnedLeaveAccrualMethod     String? // "monthly" | "quarterly" | "annual"
+  earnedLeaveAccrualRate       Decimal?     @db.Decimal(5, 2) // days earned per accrual period
+  earnedLeaveMaxAccumulation   Decimal?     @db.Decimal(5, 1) // max days that can accumulate
+  earnedLeaveRoundingRule      String? // "none" | "round_up" | "round_down" | "round_nearest"
+  earnedLeaveEligibleAfterDays Int? // days of service before EL starts accruing
+  Department                   Department?  @relation(fields: [departmentId], references: [id])
+  Designation                  Designation? @relation(fields: [designationId], references: [id])
+
+  @@index([leaveType])
+  @@index([departmentId])
+  @@index([designationId])
+}
+
+model AttendanceRule {
+  id                   Int         @id @default(autoincrement())
+  name                 String
+  ruleType             String
+  gracePeriodMinutes   Int         @default(0)
+  lateMarkAfterMinutes Int         @default(0)
+  halfDayAfterMinutes  Int         @default(0)
+  absentAfterMinutes   Int         @default(0)
+  fineAmount           Decimal     @default(0) @db.Decimal(10, 2)
+  fineType             String      @default("fixed")
+  finePerMinute        Decimal     @default(0) @db.Decimal(10, 2)
+  maxFinePerDay        Decimal     @default(0) @db.Decimal(10, 2)
+  applyToShiftId       Int?
+  applyToDepartmentId  Int?
+  applyToBranchId      Int?
+  isActive             Boolean     @default(true)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime
+  Shift                Shift?      @relation(fields: [applyToShiftId], references: [id])
+  Department           Department? @relation(fields: [applyToDepartmentId], references: [id])
+  Branch               Branch?     @relation(fields: [applyToBranchId], references: [id])
+}
+
+model Grade {
+  id          Int        @id @default(autoincrement())
+  name        String
+  code        String     @unique
+  level       Int
+  minSalary   Decimal    @default(0) @db.Decimal(15, 2)
+  maxSalary   Decimal    @default(0) @db.Decimal(15, 2)
+  description String?
+  benefits    String?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime
+  Employee    Employee[]
+
+  @@index([level])
+}
+
+// Key-value store for company-wide settings (per tenant DB)
+model CompanySettings {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  label     String
+  group     String   @default("general")
+  createdAt DateTime @default(now())
+  updatedAt DateTime
+}
+
+// Per-tenant biometric site configuration (stored in each tenant's DB)
+model BiometricSiteConfig {
+  id          Int      @id @default(autoincrement())
+  siteId      String   @unique // e.g. "site1", "site2"
+  siteName    String
+  baseUrl     String   @default("https://api.etimeoffice.com/api")
+  corporateId String
+  username    String
+  password    String // store encrypted in production
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime
+}
+
+// ── Employee Requests (general + advance payment) ────────────────
+model EmployeeRequest {
+  id             Int       @id @default(autoincrement())
+  employeeId     Int
+  requestType    String // "general" | "advance_payment"
+  subject        String
+  description    String
+  amount         Decimal?  @db.Decimal(15, 2) // requested amount (advance_payment only)
+  approvedAmount Decimal?  @db.Decimal(15, 2) // approver-adjusted amount (may differ from requested)
+  status         String    @default("pending") // pending | approved | rejected
+  currentStep    Int       @default(1) // which approval step we're waiting on
+  approvedBy     Int?
+  approvedDate   DateTime?
+  rejectedBy     Int?
+  rejectedDate   DateTime?
+  rejectionNote  String?
+  isDeleted      Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime
+
+  Employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId, status])
+  @@index([requestType, status])
+}
+
+// ── In-app Notifications ─────────────────────────────────────────
+model Notification {
+  id         Int      @id @default(autoincrement())
+  userId     Int // TenantUser id (from superadmin DB) — stored as string ref
+  userEmail  String // email of recipient (easier lookup)
+  title      String
+  message    String
+  type       String   @default("info") // info | warning | success | error
+  link       String   @default("") // optional deep link
+  isRead     Boolean  @default(false)
+  entityType String   @default("") // "leave" | "request" | "attendance"
+  entityId   Int? // id of the related record
+  createdAt  DateTime @default(now())
+
+  @@index([userEmail, isRead])
+  @@index([createdAt])
+}
+
+// ── Onboarding Checklist Templates (defined in Organization) ─────
+model ChecklistTemplate {
+  id            Int                     @id @default(autoincrement())
+  name          String
+  description   String?
+  departmentId  Int?
+  designationId Int?
+  isActive      Boolean                 @default(true)
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime
+  Department    Department?             @relation(fields: [departmentId], references: [id])
+  Designation   Designation?            @relation(fields: [designationId], references: [id])
+  tasks         ChecklistTemplateTask[]
+  instances     OnboardingChecklist[]
+
+  @@index([departmentId])
+  @@index([designationId])
+}
+
+model ChecklistTemplateTask {
+  id                Int                     @id @default(autoincrement())
+  templateId        Int
+  title             String
+  description       String?
+  assignedRole      String                  @default("hr") // hr | it | manager | finance | admin
+  dueDayOffset      Int                     @default(1) // days after joining
+  dependsOnTaskId   Int? // dependency
+  requiresDocument  Boolean                 @default(false)
+  documentNecessary Boolean                 @default(false) // if true, task cannot be marked complete without a document upload
+  order             Int                     @default(0)
+  template          ChecklistTemplate       @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  dependsOn         ChecklistTemplateTask?  @relation("TaskDependency", fields: [dependsOnTaskId], references: [id])
+  dependents        ChecklistTemplateTask[] @relation("TaskDependency")
+  instanceTasks     OnboardingTask[]
+
+  @@index([templateId])
+}
+
+// ── Onboarding Checklist Instances (per employee, in HRMS) ────────
+model OnboardingChecklist {
+  id          Int               @id @default(autoincrement())
+  employeeId  Int
+  templateId  Int
+  status      String            @default("in_progress") // in_progress | completed | cancelled
+  startedAt   DateTime          @default(now())
+  completedAt DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime
+  Employee    Employee          @relation(fields: [employeeId], references: [id])
+  template    ChecklistTemplate @relation(fields: [templateId], references: [id])
+  tasks       OnboardingTask[]
+
+  @@index([employeeId])
+}
+
+model OnboardingTask {
+  id               Int                   @id @default(autoincrement())
+  checklistId      Int
+  templateTaskId   Int
+  status           String                @default("pending") // pending | in_progress | completed | skipped
+  completedBy      Int?
+  completedAt      DateTime?
+  notes            String?
+  documentPath     String? // filename for display
+  documentData     Bytes? // file content stored in DB (Option 1)
+  documentMimeType String? // e.g. "application/pdf", "image/jpeg"
+  dueDate          DateTime?
+  checklist        OnboardingChecklist   @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  templateTask     ChecklistTemplateTask @relation(fields: [templateTaskId], references: [id])
+
+  @@index([checklistId])
+}
+
+// ── Resignation & Offboarding ─────────────────────────────────────
+model Resignation {
+  id                Int             @id @default(autoincrement())
+  employeeId        Int
+  submittedAt       DateTime        @default(now())
+  reason            String
+  requestedLwd      DateTime // Last Working Day requested by employee
+  calculatedLwd     DateTime? // System-calculated LWD
+  noticePeriodDays  Int             @default(30)
+  buyoutDays        Int             @default(0) // days bought out
+  status            String          @default("pending") // pending | approved | rejected | withdrawn
+  currentStep       Int             @default(1)
+  managerApprovedAt DateTime?
+  hrApprovedAt      DateTime?
+  rejectionReason   String?
+  notes             String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime
+  Employee          Employee        @relation(fields: [employeeId], references: [id])
+  exitInterview     ExitInterview?
+  clearances        ExitClearance[]
+
+  @@index([employeeId, status])
+}
+
+// ── Exit Interview & Clearance ────────────────────────────────────
+model ExitInterview {
+  id                 Int         @id @default(autoincrement())
+  resignationId      Int         @unique
+  conductedAt        DateTime?
+  primaryReason      String? // compensation | growth | culture | personal | relocation | other
+  cultureFeedback    String?
+  managementFeedback String?
+  suggestions        String?
+  wouldRejoin        Boolean?
+  rating             Int? // 1-5 overall company rating
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime
+  resignation        Resignation @relation(fields: [resignationId], references: [id])
+}
+
+model ExitClearance {
+  id            Int         @id @default(autoincrement())
+  resignationId Int
+  department    String // it | finance | admin | hr | manager
+  status        String      @default("pending") // pending | cleared | flagged
+  clearedBy     Int?
+  clearedAt     DateTime?
+  remarks       String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime
+  resignation   Resignation @relation(fields: [resignationId], references: [id])
+
+  @@index([resignationId])
+}
+
+// ── Notice Board ──────────────────────────────────────────────────
+model Notice {
+  id            Int       @id @default(autoincrement())
+  title         String
+  body          String
+  type          String    @default("general") // general | policy | payroll | safety | hr | it
+  targetDept    String? // null = all departments
+  targetDesig   String? // null = all designations
+  isPinned      Boolean   @default(false)
+  publishedAt   DateTime  @default(now())
+  expiresAt     DateTime?
+  createdBy     Int?
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  reads NoticeRead[]
+
+  @@index([publishedAt])
+  @@index([targetDept])
+  @@index([targetDesig])
+}
+
+model NoticeRead {
+  id         Int      @id @default(autoincrement())
+  noticeId   Int
+  employeeId Int
+  readAt     DateTime @default(now())
+
+  notice Notice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+
+  @@unique([noticeId, employeeId])
+  @@index([employeeId])
+}
+
+// ── Finance & Accounting Models ──────────────────────────────────
+model LedgerAccount {
+  id            Int      @id @default(autoincrement())
+  accountCode   String   @unique
+  name          String
+  group         String?
+  type          String?
+  parentAccount String?
+  balance       Float    @default(0)
+  status        String   @default("Active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([accountCode])
+  @@index([group])
+  @@map("LedgerAccount")
+}
+
+model JournalEntry {
+  id          Int      @id @default(autoincrement())
+  entryNo     String
+  date        DateTime @db.Date
+  account     String
+  accountName String?
+  debit       Float    @default(0)
+  credit      Float    @default(0)
+  description String?
+  reference   String?
+  voucherType String?
+  status      String   @default("Posted")
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([entryNo])
+  @@index([date])
+  @@index([account])
+  @@map("JournalEntry")
+}
+
+model AccountsPayable {
+  id            Int       @id @default(autoincrement())
+  billNo        String    @unique
+  vendor        String
+  vendorCode    String?
+  invoiceRef    String?
+  description   String?
+  amount        Float
+  tax           Float     @default(0)
+  totalAmount   Float     @default(0)
+  dueDate       DateTime  @db.Date
+  paidDate      DateTime? @db.Date
+  paymentMethod String?
+  paymentRef    String?
+  status        String    @default("Pending")
+  remarks       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([billNo])
+  @@index([vendor])
+  @@index([status])
+  @@index([dueDate])
+  @@map("AccountsPayable")
+}
+
+model AccountsReceivable {
+  id            Int       @id @default(autoincrement())
+  invoiceNo     String    @unique
+  client        String
+  clientCode    String?
+  invoiceRef    String?
+  description   String?
+  amount        Float
+  tax           Float     @default(0)
+  totalAmount   Float     @default(0)
+  dueDate       DateTime  @db.Date
+  receivedDate  DateTime? @db.Date
+  paymentMethod String?
+  paymentRef    String?
+  status        String    @default("Pending")
+  remarks       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([invoiceNo])
+  @@index([client])
+  @@index([status])
+  @@index([dueDate])
+  @@map("AccountsReceivable")
+}
+
+model BankAccount {
+  id          Int      @id @default(autoincrement())
+  accountName String
+  bankName    String
+  branch      String?
+  accountNo   String   @unique
+  ifsc        String?
+  type        String   @default("Current")
+  balance     Float    @default(0)
+  currency    String   @default("INR")
+  status      String   @default("Active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  transactions BankTransaction[]
+
+  @@index([accountNo])
+  @@map("BankAccount")
+}
+
+model BankTransaction {
+  id            Int      @id @default(autoincrement())
+  bankAccountId Int
+  date          DateTime @db.Date
+  type          String?
+  amount        Float
+  balance       Float    @default(0)
+  reference     String?
+  party         String?
+  description   String?
+  category      String?
+  status        String   @default("Completed")
+  reconciled    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  bankAccount BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+
+  @@index([bankAccountId])
+  @@index([date])
+  @@index([type])
+  @@map("BankTransaction")
+}
+
+model TaxRecord {
+  id         Int       @id @default(autoincrement())
+  taxType    String
+  period     String
+  amount     Float
+  dueDate    DateTime  @db.Date
+  paidDate   DateTime? @db.Date
+  paymentRef String?
+  status     String    @default("Pending")
+  remarks    String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([taxType])
+  @@index([period])
+  @@map("TaxRecord")
+}
+
+model BudgetItem {
+  id          Int      @id @default(autoincrement())
+  category    String
+  description String
+  planned     Float
+  actual      Float    @default(0)
+  variance    Float    @default(0)
+  period      String
+  month       String?
+  status      String   @default("On Track")
+  remarks     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+  @@index([period])
+  @@map("BudgetItem")
+}
+
+// ── Finance – Site & AR Management ──────────────────────────────────
+model FinSite {
+  id            Int      @id @default(autoincrement())
+  siteCode      String   @unique
+  name          String
+  location      String?
+  state         String?
+  contactPerson String?
+  contactPhone  String?
+  contactEmail  String?
+  budget        Float    @default(0)
+  status        String   @default("Active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  invoices       FinInvoice[]
+  expenseClaims  FinExpenseClaim[]
+  purchaseOrders FinPurchaseOrder[]
+  paymentAdvices FinPaymentAdvice[]
+  creditNotes    FinCreditNote[]
+  outstanding    FinOutstanding[]
+  alerts         FinAlert[]
+
+  @@index([siteCode])
+  @@map("FinSite")
+}
+
+model FinInvoice {
+  id              Int       @id @default(autoincrement())
+  invoiceNo       String    @unique
+  trackingNo      String?
+  poNo            String?
+  siteId          Int
+  poId            Int?
+  client          String?
+  area            String?
+  month           String?
+  invoiceDate     DateTime  @db.Date
+  eInvoiceDate    DateTime? @db.Date
+  dueDate         DateTime  @db.Date
+  invoiceValue    Float     @default(0)
+  gstValue        Float     @default(0)
+  grandTotal      Float     @default(0)
+  tdsDeduction    Float     @default(0)
+  kpiDeduction    Float     @default(0)
+  safetyDeduction Float     @default(0)
+  otherDeduction  Float     @default(0)
+  totalDeduction  Float     @default(0)
+  afterTdsBalance Float     @default(0)
+  amountPaid      Float     @default(0)
+  receivedAmount  Float     @default(0)
+  receivedAmount2 Float     @default(0)
+  receivedDate    DateTime? @db.Date
+  voucherNo       String?
+  roundoffAmount  Float     @default(0)
+  balanceAmount   Float     @default(0)
+  description     String?
+  remarks         String?
+  status          String    @default("Unpaid")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  site        FinSite           @relation(fields: [siteId], references: [id])
+  po          FinPurchaseOrder? @relation(fields: [poId], references: [id])
+  payments    FinPayment[]
+  followUps   FinFollowUp[]
+  creditNotes FinCreditNote[]
+  alerts      FinAlert[]
+  outstanding FinOutstanding[]
+
+  @@index([invoiceNo])
+  @@index([siteId])
+  @@index([status])
+  @@index([dueDate])
+  @@map("FinInvoice")
+}
+
+model FinOutstanding {
+  id                Int       @id @default(autoincrement())
+  trackingNo        String?
+  poNo              String?
+  billNo            String?
+  invoiceId         Int
+  client            String?
+  area              String?
+  month             String?
+  billDate          DateTime  @db.Date
+  invoiceValue      Float     @default(0)
+  gstValue          Float     @default(0)
+  totalInvoiceValue Float     @default(0)
+  tdsDeduction      Float     @default(0)
+  kpiDeduction      Float     @default(0)
+  safetyDeduction   Float     @default(0)
+  creditNote        Float     @default(0)
+  otherDeduction    Float     @default(0)
+  totalDeduction    Float     @default(0)
+  afterTdsBalance   Float     @default(0)
+  receivedAmount    Float     @default(0)
+  receivedAmount2   Float     @default(0)
+  receivedDate      DateTime? @db.Date
+  voucherNo         String?
+  roundoffAmount    Float     @default(0)
+  balanceAmount     Float     @default(0)
+  remarks           String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  invoice FinInvoice @relation(fields: [invoiceId], references: [id])
+  site    FinSite?   @relation(fields: [siteId], references: [id])
+  siteId  Int?
+
+  @@index([invoiceId])
+  @@index([billNo])
+  @@map("FinOutstanding")
+}
+
+model FinPayment {
+  id          Int      @id @default(autoincrement())
+  invoiceId   Int
+  amount      Float    @default(0)
+  paymentDate DateTime @db.Date
+  paymentMode String   @default("Bank Transfer")
+  referenceNo String?
+  remarks     String?
+  createdAt   DateTime @default(now())
+
+  invoice FinInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("FinPayment")
+}
+
+model FinFollowUp {
+  id              Int       @id @default(autoincrement())
+  invoiceId       Int
+  clientName      String?
+  invoiceNo       String?
+  balanceAmount   Float     @default(0)
+  contactNo       String?
+  contactPerson   String?
+  matterDiscussed String?
+  followUpDate    DateTime  @db.Date
+  callBackDate    DateTime? @db.Date
+  mode            String    @default("Call")
+  remarks         String?
+  nextFollowUp    DateTime? @db.Date
+  status          String    @default("Pending")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  invoice FinInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([nextFollowUp])
+  @@index([status])
+  @@map("FinFollowUp")
+}
+
+// ── Finance – Site Expense Claims ───────────────────────────────────
+model FinExpenseClaim {
+  id          Int      @id @default(autoincrement())
+  claimNo     String   @unique
+  siteId      Int
+  submittedBy String
+  date        DateTime @db.Date
+  totalAmount Float    @default(0)
+  status      String   @default("Draft")
+  remarks     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  site  FinSite          @relation(fields: [siteId], references: [id])
+  items FinExpenseItem[]
+
+  @@index([claimNo])
+  @@index([siteId])
+  @@index([status])
+  @@map("FinExpenseClaim")
+}
+
+model FinExpenseItem {
+  id          Int      @id @default(autoincrement())
+  claimId     Int
+  category    String   @default("Material")
+  description String?
+  amount      Float    @default(0)
+  receiptUrl  String?
+  createdAt   DateTime @default(now())
+
+  claim FinExpenseClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@map("FinExpenseItem")
+}
+
+// ── Finance – Petty Cash (HO) ───────────────────────────────────────
+model FinPettyCash {
+  id           Int      @id @default(autoincrement())
+  voucherNo    String   @unique
+  date         DateTime @db.Date
+  description  String
+  amount       Float
+  type         String   @default("Debit")
+  category     String?
+  authorizedBy String?
+  balance      Float    @default(0)
+  referenceNo  String?
+  remarks      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([voucherNo])
+  @@index([date])
+  @@index([type])
+  @@map("FinPettyCash")
+}
+
+// ── Finance – Payment Advice ────────────────────────────────────────
+model FinPaymentAdvice {
+  id          Int       @id @default(autoincrement())
+  adviceNo    String    @unique
+  siteId      Int?
+  poId        Int?
+  invoiceIds  String
+  totalAmount Float
+  paymentDate DateTime  @db.Date
+  paymentMode String    @default("Bank Transfer")
+  referenceNo String?
+  notes       String?
+  emailedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  site FinSite?          @relation(fields: [siteId], references: [id])
+  po   FinPurchaseOrder? @relation(fields: [poId], references: [id])
+
+  @@index([adviceNo])
+  @@map("FinPaymentAdvice")
+}
+
+// ── Finance – Purchase Order ────────────────────────────────────────
+model FinPurchaseOrder {
+  id                      Int       @id @default(autoincrement())
+  poNo                    String    @unique
+  revisionNo              Int       @default(1)
+  originalPoId            Int?
+  vendorId                String
+  vendorName              String
+  vendorAddress           String?
+  siteId                  Int
+  date                    DateTime  @db.Date
+  descriptionOfWork       String?
+  orderInitiationDate     DateTime? @db.Date
+  orderCompletionDate     DateTime? @db.Date
+  orderBidPercent         String?
+  bgAmount                Float     @default(0)
+  bgSource                String?
+  totalAmount             Float     @default(0)
+  unexecutedWorkAmount    Float     @default(0)
+  amountBookedLastFY      Float     @default(0)
+  amountBookedCurrentFY   Float     @default(0)
+  amountToBeBookedByEndFY Float     @default(0)
+  billRaisedAmount        Float     @default(0)
+  amountReceivedOutOfBill Float     @default(0)
+  workDoneNotBilled       Float     @default(0)
+  delayExtensionLetter    String?
+  reasonOfDelay           String?
+  subcontractedTo         String?
+  billTo                  String?
+  termsConditions         String?
+  subtotal                Float     @default(0)
+  taxAmount               Float     @default(0)
+  status                  String    @default("Draft")
+  grnDate                 DateTime? @db.Date
+  grnRef                  String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  site           FinSite            @relation(fields: [siteId], references: [id])
+  originalPo     FinPurchaseOrder?  @relation("PORevision", fields: [originalPoId], references: [id])
+  revisions      FinPurchaseOrder[] @relation("PORevision")
+  items          FinPOItem[]
+  invoices       FinInvoice[]
+  paymentAdvices FinPaymentAdvice[]
+
+  @@index([poNo])
+  @@index([siteId])
+  @@index([status])
+  @@map("FinPurchaseOrder")
+}
+
+model FinPOItem {
+  id            Int    @id @default(autoincrement())
+  poId          Int
+  description   String
+  unitOfMeasure String @default("Nos")
+  quantity      Float
+  unitRate      Float
+  taxPercent    Float  @default(0)
+  total         Float  @default(0)
+  receivedQty   Float  @default(0)
+
+  po FinPurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+
+  @@index([poId])
+  @@map("FinPOItem")
+}
+
+// ── Finance – Credit Notes ──────────────────────────────────────────
+model FinCreditNote {
+  id                         Int       @id @default(autoincrement())
+  creditNoteNo               String    @unique
+  trackingNo                 String?
+  poNo                       String?
+  invoiceId                  Int
+  siteId                     Int
+  creditNoteAgainstInvoiceNo String?
+  client                     String?
+  area                       String?
+  monthWork                  String?
+  date                       DateTime  @db.Date
+  invoiceValue               Float     @default(0)
+  gstValue                   Float     @default(0)
+  totalInvoiceValue          Float     @default(0)
+  amount                     Float     @default(0)
+  afterTdsBalance            Float     @default(0)
+  receivedAmount             Float     @default(0)
+  receivedDate               DateTime? @db.Date
+  voucherNo                  String?
+  debitAmount                Float     @default(0)
+  holdAmount                 Float     @default(0)
+  reason                     String?
+  remarks                    String?
+  paymentDueDate             DateTime? @db.Date
+  status                     String    @default("Issued")
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  invoice FinInvoice @relation(fields: [invoiceId], references: [id])
+  site    FinSite    @relation(fields: [siteId], references: [id])
+
+  @@index([creditNoteNo])
+  @@index([invoiceId])
+  @@map("FinCreditNote")
+}
+
+// ── Finance – Alerts / Notifications ────────────────────────────────
+model FinAlert {
+  id        Int      @id @default(autoincrement())
+  type      String   @default("Overdue")
+  title     String
+  message   String
+  invoiceId Int?
+  siteId    Int?
+  amount    Float    @default(0)
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  invoice FinInvoice? @relation(fields: [invoiceId], references: [id])
+  site    FinSite?    @relation(fields: [siteId], references: [id])
+
+  @@index([isRead])
+  @@index([type])
+  @@map("FinAlert")
+}
+
+// ── Sales – Tax Invoice ─────────────────────────────────────────────
+model SalesTaxInvoice {
+  id                Int       @id @default(autoincrement())
+  invoiceNo         String    @unique
+  invoiceDate       DateTime
+  dueDate           DateTime?
+  customerId        Int
+  customerName      String
+  customerGstin     String?
+  customerAddress   String?
+  customerState     String?
+  customerStateCode String?
+  billingAddress    String?
+  shippingAddress   String?
+  placeOfSupply     String?
+  poNo              String?
+  poDate            DateTime?
+  taxableAmount     Decimal   @default(0.00) @db.Decimal(15, 2)
+  cgstRate          Decimal   @default(0.00) @db.Decimal(5, 2)
+  sgstRate          Decimal   @default(0.00) @db.Decimal(5, 2)
+  igstRate          Decimal   @default(0.00) @db.Decimal(5, 2)
+  cgstAmount        Decimal   @default(0.00) @db.Decimal(15, 2)
+  sgstAmount        Decimal   @default(0.00) @db.Decimal(15, 2)
+  igstAmount        Decimal   @default(0.00) @db.Decimal(15, 2)
+  cessAmount        Decimal   @default(0.00) @db.Decimal(15, 2)
+  totalAmount       Decimal   @default(0.00) @db.Decimal(15, 2)
+  amountInWords     String?
+  status            String    @default("Draft")
+  terms             String?
+  declaration       String?
+  place             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime
+
+  Customer Customer              @relation(fields: [customerId], references: [id])
+  items    SalesTaxInvoiceItem[]
+
+  @@map("SalesTaxInvoice")
+}
+
+model SalesTaxInvoiceItem {
+  id           Int     @id @default(autoincrement())
+  invoiceId    Int
+  description  String
+  hsnSac       String?
+  uom          String  @default("Nos")
+  quantity     Decimal @default(1) @db.Decimal(15, 3)
+  rate         Decimal @default(0) @db.Decimal(15, 2)
+  taxableValue Decimal @default(0) @db.Decimal(15, 2)
+  cgstPercent  Decimal @default(0) @db.Decimal(5, 2)
+  sgstPercent  Decimal @default(0) @db.Decimal(5, 2)
+  igstPercent  Decimal @default(0) @db.Decimal(5, 2)
+  cgstAmount   Decimal @default(0) @db.Decimal(15, 2)
+  sgstAmount   Decimal @default(0) @db.Decimal(15, 2)
+  igstAmount   Decimal @default(0) @db.Decimal(15, 2)
+  total        Decimal @default(0) @db.Decimal(15, 2)
+
+  invoice SalesTaxInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("SalesTaxInvoiceItem")
+}

@@ -1,0 +1,107 @@
+'use client';
+
+import React, { Suspense, useState, useEffect } from 'react';
+
+// Map of module key to import path — compiled ONLY when the module is rendered
+const MODULE_PATHS: Record<string, () => Promise<{ default: React.ComponentType }>> = {
+  dashboard: () => import('@/components/erp/dashboard'),
+  finance: () => import('@/components/erp/finance'),
+  employees: () => import('@/components/erp/employees'),
+  departments: () => import('@/components/erp/departments'),
+  designations: () => import('@/components/erp/designations'),
+  holidays: () => import('@/components/erp/holidays'),
+  'leave-policies': () => import('@/components/erp/leave-policies'),
+  'attendance-rules': () => import('@/components/erp/attendance-rules'),
+  attendance: () => import('@/components/erp/attendance'),
+  leave: () => import('@/components/erp/leave'),
+  shift: () => import('@/components/erp/shift-roster'),
+  training: () => import('@/components/erp/training'),
+  recruitment: () => import('@/components/erp/recruitment'),
+  purchases: () => import('@/components/erp/purchases'),
+  expenses: () => import('@/components/erp/expenses'),
+  payroll: () => import('@/components/erp/payroll-unified'),
+  'payroll-generate': () => import('@/components/erp/payroll-generate'),
+  projects: () => import('@/components/erp/projects'),
+  sites: () => import('@/components/erp/sites'),
+  equipment: () => import('@/components/erp/equipment'),
+  permits: () => import('@/components/erp/permits'),
+  safety: () => import('@/components/erp/safety'),
+  subcontractors: () => import('@/components/erp/subcontractors'),
+  reports: () => import('@/components/erp/reports'),
+  settings: () => import('@/components/erp/settings'),
+  organization: () => import('@/components/erp/organization'),
+  'employee-analytics': () => import('@/components/erp/employee-analytics'),
+  timesheet: () => import('@/components/erp/timesheet'),
+  'project-list': () => import('@/components/erp/projects'),
+  biometric: () => import('@/components/erp/biometric'),
+  trash: () => import('@/components/erp/trash'),
+  'user-management': () => import('@/components/erp/user-management'),
+  'my-attendance': () => import('@/components/erp/my-attendance'),
+  'my-leave': () => import('@/components/erp/my-leave'),
+  'my-requests': () => import('@/components/erp/my-requests'),
+  'requests': () => import('@/components/erp/admin-requests'),
+  'checklist-templates': () => import('@/components/erp/checklist-templates'),
+  'onboarding': () => import('@/components/erp/onboarding'),
+  'offboarding': () => import('@/components/erp/offboarding'),
+  'exit-management': () => import('@/components/erp/exit-management'),
+  'employee-documents': () => import('@/components/erp/employee-documents'),
+  'notice-board':  () => import('@/components/erp/notice-board'),
+  'my-profile':    () => import('@/components/erp/my-profile'),
+  'my-notices':    () => import('@/components/erp/my-notices'),
+  'my-payslips':   () => import('@/components/erp/my-payslips'),
+  'my-documents':  () => import('@/components/erp/my-documents'),
+  'my-shifts':     () => import('@/components/erp/my-shifts'),
+  'report-manpower':   () => import('@/components/erp/report-manpower'),
+  'report-attendance': () => import('@/components/erp/report-attendance'),
+  'report-payroll':    () => import('@/components/erp/report-payroll'),
+  'report-leave':      () => import('@/components/erp/report-leave'),
+  'report-late-fine':  () => import('@/components/erp/report-late-fine'),
+  'report-onboarding': () => import('@/components/erp/report-onboarding'),
+  'report-turnover':   () => import('@/components/erp/report-turnover'),
+  'report-training':   () => import('@/components/erp/report-training'),
+  'report-notices':    () => import('@/components/erp/report-notices'),
+  'report-dispatch':   () => import('@/components/erp/report-dispatch'),
+};
+
+function LoadingFallback() {
+  return (
+    <div className="flex items-center justify-center h-64">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-8 h-8 border-2 border-[#f5a623]/30 border-t-[#f5a623] rounded-full animate-spin" />
+        <span className="text-[11px] text-[#5a6878]">Loading module...</span>
+      </div>
+    </div>
+  );
+}
+
+// Use dynamic() from next to avoid Turbopack pre-compilation
+function DynamicModule({ loader }: { loader: () => Promise<{ default: React.ComponentType }> }) {
+  const [Mod, setMod] = useState<React.ComponentType | null>(null);
+
+  useEffect(() => {
+    loader().then((m) => {
+      setMod(() => m.default);
+    }).catch((err) => {
+      console.error('Failed to load module:', err);
+    });
+  }, [loader]);
+
+  if (!Mod) return <LoadingFallback />;
+  return <Mod />;
+}
+
+export function ModuleRenderer({ moduleKey }: { moduleKey: string }) {
+  const loader = MODULE_PATHS[moduleKey];
+
+  if (!loader) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center">
+          <span className="text-[12px] text-[#5a6878]">Module not found: {moduleKey}</span>
+        </div>
+      </div>
+    );
+  }
+
+  return <DynamicModule loader={loader} />;
+}

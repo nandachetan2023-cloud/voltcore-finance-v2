@@ -1,0 +1,847 @@
+'use client';
+
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  Users, UserX, CalendarOff, Clock, Plus, Pencil, Trash2,
+  AlertTriangle, Loader2, Search, Info, X
+} from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
+import { useERPStore } from '@/store/erp-store';
+import { calculateAttendanceStatus, getDisplayStatus, isFutureDate, isToday } from '@/lib/attendance-utils';
+
+interface EmployeeInfo { id: string; empId: string; name: string; shiftId?: number; }
+
+interface ShiftInfo {
+  id: number;
+  name: string;
+  startTime: string;
+  endTime: string;
+  graceMinutes: number;
+  crossesMidnight: boolean;
+}
+
+interface AttendanceRecord {
+  id: string;
+  empId: string;
+  site: string;
+  date: string;
+  timeIn: string | null;
+  timeOut: string | null;
+  otHours: number;
+  shift: string | null;
+  status: string;
+  employee: EmployeeInfo;
+  shiftInfo?: ShiftInfo;
+}
+
+interface AttendanceFormData {
+  empId: string;
+  site: string;
+  date: string;
+  timeIn: string;
+  timeOut: string;
+  otHours: number;
+  shift: string;
+  status: string;
+}
+
+const STATUSES = ['Present', 'Absent', 'Late', 'On Leave', 'Half Day'];
+
+const emptyForm: AttendanceFormData = {
+  empId: '', site: '', date: '', timeIn: '', timeOut: '', otHours: 0, shift: '', status: 'Present',
+};
+
+const statusColor = (record: AttendanceRecord) => {
+  // Use intelligent status calculation
+  const displayStatus = getDisplayStatus({
+    date: record.date,
+    punchIn: record.timeIn ? `${record.date}T${record.timeIn}:00` : null,
+    punchOut: record.timeOut ? `${record.date}T${record.timeOut}:00` : null,
+    status: record.status,
+    shiftTiming: record.shiftInfo ? {
+      startTime: record.shiftInfo.startTime,
+      endTime: record.shiftInfo.endTime,
+      graceMinutes: record.shiftInfo.graceMinutes,
+      crossesMidnight: record.shiftInfo.crossesMidnight,
+    } : undefined,
+  });
+  
+  return displayStatus.color;
+};
+
+const getStatusLabel = (record: AttendanceRecord) => {
+  const displayStatus = getDisplayStatus({
+    date: record.date,
+    punchIn: record.timeIn ? `${record.date}T${record.timeIn}:00` : null,
+    punchOut: record.timeOut ? `${record.date}T${record.timeOut}:00` : null,
+    status: record.status,
+    shiftTiming: record.shiftInfo ? {
+      startTime: record.shiftInfo.startTime,
+      endTime: record.shiftInfo.endTime,
+      graceMinutes: record.shiftInfo.graceMinutes,
+      crossesMidnight: record.shiftInfo.crossesMidnight,
+    } : undefined,
+  });
+  
+  return displayStatus.label;
+};
+
+const shiftColor = (s: string) => {
+  switch (s) {
+    case 'Day A': return 'bg-[#00d4ff]/15 text-[#00d4ff] border border-[#00d4ff]/30';
+    case 'Day B': return 'bg-[#f5a623]/15 text-[#f5a623] border border-[#f5a623]/30';
+    case 'Night B': return 'bg-[#a78bfa]/15 text-[#a78bfa] border border-[#a78bfa]/30';
+    default: return 'bg-[#8899aa]/15 text-[#8899aa] border border-[#8899aa]/30';
+  }
+};
+
+function StatCard({ icon: Icon, label, value, color }: {
+  icon: React.ElementType; label: string; value: number; color: string;
+}) {
+  return (
+    <div className="vc-stat-card">
+      <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: color }} />
+      <div className="flex items-start justify-between">
+        <div>
+          <div className="text-[10px] text-[#5a6878] font-semibold uppercase tracking-wider mb-1">{label}</div>
+          <div className="text-[28px] font-bold leading-none" style={{ fontFamily: "'Share Tech Mono', monospace", color }}>{value}</div>
+        </div>
+        <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: `${color}15` }}>
+          <Icon size={18} style={{ color }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const inputCls = "w-full bg-[#141920] border border-[#2e3a48] rounded-md px-3 py-2 text-[12px] text-[#e2e8f0] outline-none transition-colors focus:border-[#f5a623]";
+const selectCls = "w-full bg-[#141920] border border-[#2e3a48] rounded-md px-3 py-2 text-[12px] text-[#e2e8f0] outline-none transition-colors focus:border-[#f5a623] appearance-none cursor-pointer";
+
+/* ------------------------------------------------------------------ */
+/*  Searchable Employee Select                                         */
+/* ------------------------------------------------------------------ */
+
+function EmployeeSearchSelect({
+  employees,
+  value,
+  onChange,
+}: {
+  employees: EmployeeInfo[]
+  value: string
+  onChange: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  const selected = employees.find(e => e.id === value)
+
+  const filtered = useMemo(() => {
+    if (!query.trim()) return employees
+    const q = query.toLowerCase()
+    return employees.filter(e =>
+      e.empId.toLowerCase().includes(q) ||
+      e.name.toLowerCase().includes(q)
+    )
+  }, [employees, query])
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  const handleSelect = (emp: EmployeeInfo) => {
+    onChange(emp.id)
+    setQuery('')
+    setOpen(false)
+  }
+
+  const handleClear = () => {
+    onChange('')
+    setQuery('')
+  }
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div
+        className={selectCls + ' flex items-center gap-2 cursor-text !py-[7px]'}
+        onClick={() => setOpen(true)}
+      >
+        <Search size={12} className="text-[#5a6878] shrink-0" />
+        {open ? (
+          <input
+            autoFocus
+            className="flex-1 bg-transparent outline-none text-[12px] text-[#e2e8f0] placeholder:text-[#5a6878]"
+            placeholder="Search by name or code..."
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
+        ) : (
+          <span className={`flex-1 text-[12px] truncate ${selected ? 'text-[#e2e8f0]' : 'text-[#5a6878]'}`}>
+            {selected ? `${selected.name} (${selected.empId})` : 'Select employee'}
+          </span>
+        )}
+        {selected && !open && (
+          <button
+            type="button"
+            onClick={e => { e.stopPropagation(); handleClear() }}
+            className="text-[#5a6878] hover:text-[#ff3d3d] transition-colors shrink-0"
+          >
+            <X size={12} />
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-[#0d1117] border border-[#2e3a48] rounded-lg shadow-xl max-h-48 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <div className="px-3 py-4 text-center text-[10px] text-[#5a6878]">
+              No employees found
+            </div>
+          ) : (
+            filtered.map(emp => (
+              <button
+                key={emp.id}
+                type="button"
+                onClick={() => handleSelect(emp)}
+                className={`w-full text-left px-3 py-2 text-[11px] hover:bg-[#141920] transition-colors border-b border-[#1e252e] last:border-0 ${value === emp.id ? 'bg-[#f5a623]/10 text-[#f5a623]' : 'text-[#e2e8f0]'}`}
+              >
+                <span className="font-semibold" style={{ fontFamily: "'Share Tech Mono', monospace" }}>
+                  {emp.empId}
+                </span>
+                <span className="text-[#8899aa] mx-1">–</span>
+                {emp.name}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function AttendanceModule() {
+  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [dateFilter, setDateFilter] = useState(() => new Date().toISOString().split('T')[0]);
+  const [employeeList, setEmployeeList] = useState<EmployeeInfo[]>([]);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [form, setForm] = useState<AttendanceFormData>(emptyForm);
+  const [submitting, setSubmitting] = useState(false);
+  const [shifts, setShifts] = useState<{ id: number; name: string; startTime: string; endTime: string }[]>([]);
+  const [biometricSites, setBiometricSites] = useState<{ id: number; siteId: string; siteName: string }[]>([]);
+  const [customSiteMode, setCustomSiteMode] = useState(false);
+  const { triggerCreate } = useERPStore();
+
+  useEffect(() => { if (triggerCreate > 0) setCreateOpen(true); }, [triggerCreate]);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const res = await fetch('/api/attendance');
+      if (!res.ok) throw new Error('Failed to fetch attendance');
+      const json = await res.json();
+      if (json.success) {
+        // Map API response to component format
+        const mappedRecords = json.data.map((record: any) => {
+          const punchIn = record.punchIn ? new Date(record.punchIn) : null;
+          const punchOut = record.punchOut ? new Date(record.punchOut) : null;
+          
+          // Calculate OT hours (hours worked beyond 8 hours)
+          let otHours = 0;
+          if (punchIn && punchOut) {
+            const hoursWorked = (punchOut.getTime() - punchIn.getTime()) / (1000 * 60 * 60);
+            otHours = Math.max(0, hoursWorked - 8);
+          }
+          
+          return {
+            id: record.id.toString(),
+            empId: record.employee?.employeeCode || record.employeeId?.toString() || '',
+            site: record.biometricDeviceId || 'N/A',
+            date: new Date(record.logDate).toISOString().split('T')[0],
+            timeIn: punchIn ? punchIn.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }) : null,
+            timeOut: punchOut ? punchOut.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }) : null,
+            otHours: Math.round(otHours * 10) / 10, // Round to 1 decimal
+            shift: null,
+            status: record.status === 'present' ? 'Present' : record.status === 'absent' ? 'Absent' : 'Present',
+            employee: {
+              id: record.employeeId?.toString() || '',
+              empId: record.Employee?.employeeCode || '',
+              name: record.Employee ? `${record.Employee.firstName} ${record.Employee.lastName}` : 'Unknown',
+            },
+          };
+        });
+        setRecords(mappedRecords);
+      }
+      else throw new Error(json.error || 'Unknown error');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Something went wrong'); }
+    finally { setLoading(false); }
+  }, []);
+
+  const fetchEmployees = useCallback(async () => {
+    try {
+      const res = await fetch('/api/employees');
+      const json = await res.json();
+      if (json.success) {
+        const mappedEmployees = json.data.map((e: any) => ({
+          id: e.id.toString(),
+          empId: e.employeeCode,
+          name: `${e.firstName} ${e.lastName}`,
+        }));
+        setEmployeeList(mappedEmployees);
+      }
+    } catch { /* silent */ }
+  }, []);
+
+  const fetchShifts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/shifts');
+      const json = await res.json();
+      if (json.success) setShifts(json.data);
+    } catch { /* silent */ }
+  }, []);
+
+  const fetchBiometricSites = useCallback(async () => {
+    try {
+      const res = await fetch('/api/biometric/sites-list');
+      const json = await res.json();
+      console.log('🔍 Biometric sites API response:', json);
+      if (json.success) {
+        console.log('✅ Active biometric sites loaded:', json.data.length, json.data);
+        setBiometricSites(json.data);
+      } else {
+        console.error('❌ Failed to fetch biometric sites:', json.error);
+      }
+    } catch (error) {
+      console.error('❌ Error fetching biometric sites:', error);
+    }
+  }, []);
+
+  // When employee changes in the form, auto-populate their active shift assignment
+  const handleEmployeeChange = useCallback(async (empId: string) => {
+    setForm(f => ({ ...f, empId, shift: '' }));
+    if (!empId) return;
+    try {
+      // Find the employee's numeric ID from the list
+      const emp = employeeList.find(e => e.empId === empId);
+      if (!emp) return;
+      const res = await fetch(`/api/shift-assignments?employeeId=${emp.id}&active=true`);
+      const json = await res.json();
+      if (json.success && json.data?.length > 0) {
+        const activeAssignment = json.data[0];
+        const shiftName = activeAssignment.Shift?.name || activeAssignment.shift?.name || '';
+        if (shiftName) setForm(f => ({ ...f, shift: shiftName }));
+      }
+    } catch { /* silent — shift stays blank */ }
+  }, [employeeList]);
+
+  useEffect(() => { fetchData(); fetchEmployees(); fetchShifts(); fetchBiometricSites(); }, [fetchData, fetchEmployees, fetchShifts, fetchBiometricSites]);
+
+  const filteredRecords = useMemo(() => {
+    if (!dateFilter) return records;
+    
+    const filtered = records.filter(r => r.date === dateFilter);
+    
+    // For future dates, show all employees with "—" status
+    if (isFutureDate(dateFilter)) {
+      // Create attendance records for all employees with pending status
+      const employeeRecordsMap = new Map(filtered.map(r => [r.empId, r]));
+      
+      const allEmployeeRecords = employeeList.map(emp => {
+        const existingRecord = employeeRecordsMap.get(emp.id);
+        if (existingRecord) {
+          return existingRecord;
+        }
+        
+        // Create a placeholder record for employees without attendance
+        return {
+          id: `future-${emp.id}-${dateFilter}`,
+          empId: emp.id,
+          site: '—',
+          date: dateFilter,
+          timeIn: null,
+          timeOut: null,
+          otHours: 0,
+          shift: null,
+          status: 'pending',
+          employee: emp,
+        } as AttendanceRecord;
+      });
+      
+      return allEmployeeRecords;
+    }
+    
+    return filtered;
+  }, [records, dateFilter, employeeList]);
+
+  // Calculate statistics
+  const stats = useMemo(() => {
+    const presentToday = filteredRecords.filter(r => r.status === 'Present').length;
+    const onLeave = filteredRecords.filter(r => r.status === 'On Leave').length;
+    
+    // Calculate OT workers (worked more than 8 hours)
+    const otWorkers = filteredRecords.filter(r => {
+      if (!r.timeIn || !r.timeOut) return false;
+      const inTime = new Date(`2000-01-01 ${r.timeIn}`);
+      const outTime = new Date(`2000-01-01 ${r.timeOut}`);
+      const hoursWorked = (outTime.getTime() - inTime.getTime()) / (1000 * 60 * 60);
+      return hoursWorked > 8;
+    }).length;
+    
+    // Calculate absent: Total active employees - (Present + On Leave)
+    const totalActiveEmployees = employeeList.length;
+    const absent = Math.max(0, totalActiveEmployees - presentToday - onLeave);
+    
+    return { presentToday, absent, onLeave, otWorkers };
+  }, [filteredRecords, employeeList]);
+
+  const { presentToday, absent, onLeave, otWorkers } = stats;
+
+  const openCreate = () => { 
+    setForm({ ...emptyForm, date: dateFilter || new Date().toISOString().split('T')[0] }); 
+    setCustomSiteMode(false);
+    setCreateOpen(true); 
+  };
+  const openEdit = (r: AttendanceRecord) => {
+    const formData = { 
+      empId: r.employee.id, 
+      site: r.site, 
+      date: r.date, 
+      timeIn: r.timeIn || '', 
+      timeOut: r.timeOut || '', 
+      otHours: r.otHours, 
+      shift: r.shift || 'General', 
+      status: r.status 
+    };
+    setForm(formData);
+    setSelectedId(r.id);
+    // Check if the site value matches any biometric site
+    const matchesBiometricSite = biometricSites.some(site => site.siteId === r.site);
+    setCustomSiteMode(!matchesBiometricSite);
+    setEditOpen(true);
+  };
+  const openDelete = (id: string) => { setSelectedId(id); setDeleteOpen(true); };
+
+  const handleSubmit = async (mode: 'create' | 'edit') => {
+    setSubmitting(true);
+    try {
+      // Validate required fields
+      const errors: string[] = [];
+      
+      if (!form.empId) errors.push('Employee is required');
+      if (!form.date) errors.push('Date is required');
+      if (!form.status) errors.push('Status is required');
+      
+      if (errors.length > 0) {
+        toast.error(
+          <div>
+            <div className="font-semibold mb-1">Please fix the following errors:</div>
+            <ul className="list-disc list-inside text-xs">
+              {errors.map((err, i) => <li key={i}>{err}</li>)}
+            </ul>
+          </div>,
+          { duration: 5000 }
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      // Check if date is a holiday (only for create mode)
+      if (mode === 'create') {
+        const holidayCheckRes = await fetch(`/api/holidays/check?date=${form.date}`);
+        const holidayCheck = await holidayCheckRes.json();
+        
+        if (holidayCheck.success && holidayCheck.data.isHoliday) {
+          // Show warning but allow creation (for employees working on holidays)
+          toast(
+            <div>
+              <div className="font-semibold mb-1 text-[#ffab40]">⚠️ Holiday Work Detected</div>
+              <div className="text-xs">{holidayCheck.data.holiday.name} - {form.date}</div>
+              <div className="text-xs mt-1 text-[#8899aa]">All hours will be counted as overtime</div>
+            </div>,
+            { duration: 5000 }
+          );
+        }
+      }
+
+      // Validate time logic
+      if (form.timeIn && form.timeOut) {
+        const timeIn = new Date(`2000-01-01 ${form.timeIn}`);
+        const timeOut = new Date(`2000-01-01 ${form.timeOut}`);
+        
+        if (timeOut <= timeIn) {
+          toast.error('Time Out must be after Time In');
+          setSubmitting(false);
+          return;
+        }
+      }
+
+      // Prepare API payload
+      const apiPayload: any = {
+        employeeId: parseInt(form.empId),
+        logDate: form.date,
+        status: form.status.toLowerCase().replace(' ', '_'),
+      };
+
+      // Add times if provided
+      if (form.timeIn) {
+        apiPayload.punchIn = `${form.date}T${form.timeIn}:00`;
+      }
+      if (form.timeOut) {
+        apiPayload.punchOut = `${form.date}T${form.timeOut}:00`;
+      }
+
+      const body = mode === 'edit' ? { id: parseInt(selectedId || '0'), ...apiPayload } : apiPayload;
+      
+      const res = await fetch('/api/attendance', { 
+        method: mode === 'create' ? 'POST' : 'PUT', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify(body) 
+      });
+      
+      const json = await res.json();
+      
+      if (json.success) {
+        const empName = employeeList.find(e => e.id === form.empId)?.name || 'Employee';
+        toast.success(
+          <div>
+            <div className="font-semibold">{mode === 'create' ? 'Attendance Created!' : 'Attendance Updated!'}</div>
+            <div className="text-xs mt-1">{empName} - {form.date}</div>
+          </div>,
+          { duration: 3000 }
+        );
+        if (mode === 'create') setCreateOpen(false); else setEditOpen(false);
+        setForm(emptyForm);
+        await fetchData(); // Wait for data to refresh
+      } else {
+        // Check if error is due to holiday
+        if (json.holiday) {
+          toast.error(
+            <div>
+              <div className="font-semibold mb-1">Cannot Create Attendance on Holiday</div>
+              <div className="text-xs">{json.holiday.name} - {json.holiday.date}</div>
+            </div>,
+            { duration: 6000 }
+          );
+        } else {
+          toast.error(
+            <div>
+              <div className="font-semibold mb-1">Failed to {mode} attendance</div>
+              <div className="text-xs">{json.error || 'Unknown error occurred'}</div>
+            </div>,
+            { duration: 5000 }
+          );
+        }
+      }
+    } catch (error) {
+      toast.error(
+        <div>
+          <div className="font-semibold mb-1">System Error</div>
+          <div className="text-xs">{error instanceof Error ? error.message : 'Failed to process request'}</div>
+        </div>,
+        { duration: 5000 }
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedId) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/attendance', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: selectedId }) });
+      const json = await res.json();
+      if (json.success) { toast.success('Attendance record deleted'); setDeleteOpen(false); fetchData(); }
+      else { toast.error(json.error || 'Failed to delete'); }
+    } catch { toast.error('Failed to delete'); }
+    finally { setSubmitting(false); }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[1, 2, 3, 4].map(i => <div key={i} className="vc-stat-card"><Skeleton className="h-3 w-24 mb-2 bg-[#1e2630]" /><Skeleton className="h-8 w-16 bg-[#1e2630]" /></div>)}
+        </div>
+        <div className="vc-panel"><Skeleton className="h-64 w-full bg-[#1e2630]" /></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 gap-3">
+        <AlertTriangle size={40} className="text-[#ff3d3d]" />
+        <p className="text-[#8899aa] text-sm">{error}</p>
+        <button className="vc-btn-primary" onClick={() => window.location.reload()}>Retry</button>
+      </div>
+    );
+  }
+
+  const dialogContent = () => (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto pr-1">
+      <div>
+        <label className="block text-[10px] text-[#8899aa] font-semibold uppercase tracking-wider mb-1.5">
+          Employee <span className="text-[#ff3d3d]">*</span>
+        </label>
+        <EmployeeSearchSelect
+          employees={employeeList}
+          value={form.empId}
+          onChange={handleEmployeeChange}
+        />
+      </div>
+      <div>
+        <label className="block text-[10px] text-[#8899aa] font-semibold uppercase tracking-wider mb-1.5">
+          Date <span className="text-[#ff3d3d]">*</span>
+        </label>
+        <input className={inputCls} type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} />
+      </div>
+      <div>
+        <label className="block text-[#8899aa] font-semibold uppercase tracking-wider mb-1.5">
+          Status <span className="text-[#ff3d3d]">*</span>
+        </label>
+        <select className={selectCls} value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))}>
+          {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className="block text-[10px] text-[#8899aa] font-semibold uppercase tracking-wider mb-1.5">Site</label>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCustomSiteMode(false)}
+              className={`flex-1 px-3 py-1.5 rounded-md text-[10px] font-medium transition-colors ${
+                !customSiteMode
+                  ? 'bg-[#f5a623] text-black'
+                  : 'bg-[#141920] text-[#8899aa] border border-[#2e3a48] hover:border-[#f5a623]'
+              }`}
+            >
+              Select Site
+            </button>
+            <button
+              type="button"
+              onClick={() => setCustomSiteMode(true)}
+              className={`flex-1 px-3 py-1.5 rounded-md text-[10px] font-medium transition-colors ${
+                customSiteMode
+                  ? 'bg-[#f5a623] text-black'
+                  : 'bg-[#141920] text-[#8899aa] border border-[#2e3a48] hover:border-[#f5a623]'
+              }`}
+            >
+              Custom Value
+            </button>
+          </div>
+          {!customSiteMode ? (
+            <>
+              <select 
+                className={selectCls} 
+                value={form.site} 
+                onChange={e => setForm(f => ({ ...f, site: e.target.value }))}
+                disabled={biometricSites.length === 0}
+              >
+                <option value="">
+                  {biometricSites.length === 0 ? 'No biometric sites configured' : 'Select biometric site'}
+                </option>
+                {biometricSites.map(site => (
+                  <option key={site.id} value={site.siteId}>
+                    {site.siteName} ({site.siteId})
+                  </option>
+                ))}
+              </select>
+              {biometricSites.length === 0 && (
+                <div className="bg-[#ffab40]/10 border border-[#ffab40]/30 rounded-md p-2 flex items-start gap-2">
+                  <Info size={14} className="text-[#ffab40] mt-0.5 shrink-0" />
+                  <div className="text-[9px] text-[#ffab40]">
+                    No biometric sites found. Configure sites in <span className="font-semibold">Biometric Settings</span> or use Custom Value mode.
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <input 
+              className={inputCls} 
+              value={form.site} 
+              onChange={e => setForm(f => ({ ...f, site: e.target.value }))} 
+              placeholder="Enter custom site name" 
+            />
+          )}
+          <p className="text-[9px] text-[#5a6878]">
+            {!customSiteMode 
+              ? biometricSites.length > 0 
+                ? `${biometricSites.length} biometric site(s) available. Switch to custom for manual entry.`
+                : 'Switch to Custom Value to enter a site manually.'
+              : 'Enter any custom site identifier'
+            }
+          </p>
+        </div>
+      </div>
+      <div>
+        <label className="block text-[10px] text-[#8899aa] font-semibold uppercase tracking-wider mb-1.5">Time In</label>
+        <input className={inputCls} type="time" value={form.timeIn} onChange={e => setForm(f => ({ ...f, timeIn: e.target.value }))} />
+        <p className="text-[9px] text-[#5a6878] mt-1">Optional: Leave empty if not applicable</p>
+      </div>
+      <div>
+        <label className="block text-[10px] text-[#8899aa] font-semibold uppercase tracking-wider mb-1.5">Time Out</label>
+        <input className={inputCls} type="time" value={form.timeOut} onChange={e => setForm(f => ({ ...f, timeOut: e.target.value }))} />
+        <p className="text-[9px] text-[#5a6878] mt-1">Optional: Leave empty if not applicable</p>
+      </div>
+      <div>
+        <label className="block text-[10px] text-[#8899aa] font-semibold uppercase tracking-wider mb-1.5">OT Hours</label>
+        <input className={inputCls} type="number" step="0.5" value={form.otHours} onChange={e => setForm(f => ({ ...f, otHours: parseFloat(e.target.value) || 0 }))} />
+        <p className="text-[9px] text-[#5a6878] mt-1">Auto-calculated from time in/out</p>
+      </div>
+      <div>
+        <label className="block text-[10px] text-[#8899aa] font-semibold uppercase tracking-wider mb-1.5">Shift</label>
+        <select className={selectCls} value={form.shift} onChange={e => setForm(f => ({ ...f, shift: e.target.value }))}>
+          <option value="">Select shift</option>
+          {shifts.map(s => (
+            <option key={s.id} value={s.name}>
+              {s.name}{s.startTime && s.endTime ? ` (${s.startTime}–${s.endTime})` : ''}
+            </option>
+          ))}
+        </select>
+        {form.empId && form.shift && (
+          <p className="text-[9px] text-[#00e676] mt-1">Auto-filled from shift assignment</p>
+        )}
+        {form.empId && !form.shift && shifts.length > 0 && (
+          <p className="text-[9px] text-[#ffab40] mt-1">No active shift assignment found</p>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatCard icon={Users} label="Present" value={presentToday} color="#00e676" />
+        <StatCard icon={UserX} label="Absent" value={absent} color="#ff3d3d" />
+        <StatCard icon={CalendarOff} label="On Leave" value={onLeave} color="#ffab40" />
+        <StatCard icon={Clock} label="OT Workers" value={otWorkers} color="#00d4ff" />
+      </div>
+
+      <div className="vc-panel">
+        <div className="vc-panel-header">
+          <Clock size={14} className="text-[#f5a623]" />
+          <span className="text-[13px] font-semibold" style={{ fontFamily: "'Barlow Condensed', sans-serif" }}>ATTENDANCE LOG</span>
+          <div className="ml-auto flex items-center gap-2">
+            <div className="flex items-center gap-2 bg-[#141920] border border-[#2e3a48] rounded-md px-3 py-1">
+              <span className="text-[10px] text-[#5a6878]">Date:</span>
+              <input type="date" value={dateFilter} onChange={e => setDateFilter(e.target.value)} className="bg-transparent border-none text-[#e2e8f0] outline-none text-[11px]" />
+            </div>
+            <span className="text-[10px] text-[#5a6878]">{filteredRecords.length} records</span>
+          </div>
+          <button className="vc-btn-primary ml-2 flex items-center gap-1" onClick={openCreate}><Plus size={13} /> New Record</button>
+        </div>
+        <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
+          <table className="w-full text-[11px]">
+            <thead className="sticky top-0 bg-[#161c24] z-10">
+              <tr className="border-b border-[#252e3a]">
+                <th className="text-left py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap">Emp ID</th>
+                <th className="text-left py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap">Employee</th>
+                <th className="text-center py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap">Site</th>
+                <th className="text-center py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap">Time In</th>
+                <th className="text-center py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap">Time Out</th>
+                <th className="text-center py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap">OT (hrs)</th>
+                <th className="text-center py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap">Shift</th>
+                <th className="text-center py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap">Status</th>
+                <th className="text-center py-2.5 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRecords.length === 0 ? (
+                <tr><td colSpan={9} className="py-8 text-center text-[#5a6878] text-[11px]">No attendance records for this date.</td></tr>
+              ) : filteredRecords.map(r => {
+                const statusLabel = getStatusLabel(r);
+                const statusColorClass = statusColor(r);
+                const shouldShowStatus = statusLabel !== '—';
+                
+                return (
+                  <tr key={r.id} className="border-b border-[#252e3a]/50 hover:bg-[#141920] transition-colors group">
+                    <td className="py-2.5 px-3 text-[10px] text-[#8899aa]" style={{ fontFamily: "'Share Tech Mono', monospace" }}>{r.employee.empId}</td>
+                    <td className="py-2.5 px-3 text-[#e2e8f0] font-medium">{r.employee.name}</td>
+                    <td className="py-2.5 px-3 text-[#8899aa] text-center">{r.site}</td>
+                    <td className="py-2.5 px-3 text-[#8899aa] font-mono text-[10px] text-center">{r.timeIn || '—'}</td>
+                    <td className="py-2.5 px-3 text-[#8899aa] font-mono text-[10px] text-center">{r.timeOut || '—'}</td>
+                    <td className="py-2.5 px-3 text-center"><span className={r.otHours > 0 ? 'text-[#00d4ff] font-semibold' : 'text-[#5a6878]'} style={{ fontFamily: "'Share Tech Mono', monospace" }}>{r.otHours > 0 ? r.otHours.toFixed(1) : '—'}</span></td>
+                    <td className="py-2.5 px-3 text-center"><span className={`vc-badge ${shiftColor(r.shift || '')}`}>{r.shift || '—'}</span></td>
+                    <td className="py-2.5 px-3 text-center">
+                      {shouldShowStatus ? (
+                        <span className={`vc-badge ${statusColorClass}`}>{statusLabel}</span>
+                      ) : (
+                        <span className="text-[#5a6878] text-[10px]" title={isFutureDate(r.date) ? 'Future date' : 'Pending'}>—</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <div className="flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button className="w-7 h-7 rounded-md flex items-center justify-center text-[#8899aa] hover:text-[#f5a623] hover:bg-[#f5a623]/10 transition-colors" onClick={() => openEdit(r)}><Pencil size={13} /></button>
+                        <button className="w-7 h-7 rounded-md flex items-center justify-center text-[#8899aa] hover:text-[#ff3d3d] hover:bg-[#ff3d3d]/10 transition-colors" onClick={() => openDelete(r.id)}><Trash2 size={13} /></button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Create Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="bg-[#161c24] border-[#252e3a] max-w-2xl" aria-describedby="create-attendance-description">
+          <DialogHeader>
+            <DialogTitle className="text-[#e2e8f0] text-base">Create Attendance Record</DialogTitle>
+            <p id="create-attendance-description" className="text-[11px] text-[#5a6878] mt-1">Fill in the attendance details below. Fields marked with * are required.</p>
+          </DialogHeader>
+          {dialogContent()}
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" className="bg-[#141920] text-[#8899aa] hover:text-[#e2e8f0] border border-[#2e3a48] hover:border-[#f5a623]" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button className="bg-[#f5a623] text-black hover:bg-[#e8891a] font-semibold" disabled={submitting} onClick={() => handleSubmit('create')}>{submitting ? 'Creating...' : 'Create Record'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="bg-[#161c24] border-[#252e3a] max-w-2xl" aria-describedby="edit-attendance-description">
+          <DialogHeader>
+            <DialogTitle className="text-[#e2e8f0] text-base">Edit Attendance Record</DialogTitle>
+            <p id="edit-attendance-description" className="text-[11px] text-[#5a6878] mt-1">Update the attendance information below.</p>
+          </DialogHeader>
+          {dialogContent()}
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" className="bg-[#141920] text-[#8899aa] hover:text-[#e2e8f0] border border-[#2e3a48] hover:border-[#f5a623]" onClick={() => setEditOpen(false)}>Cancel</Button>
+            <Button className="bg-[#f5a623] text-black hover:bg-[#e8891a] font-semibold" disabled={submitting} onClick={() => handleSubmit('edit')}>{submitting ? 'Saving...' : 'Save Changes'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Dialog */}
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="bg-[#161c24] border-[#252e3a] max-w-md" aria-describedby="delete-attendance-description">
+          <DialogHeader><DialogTitle className="text-[#e2e8f0] text-base">Delete Attendance Record</DialogTitle></DialogHeader>
+          <div id="delete-attendance-description" className="flex items-start gap-3 py-2">
+            <div className="w-10 h-10 rounded-full bg-[#ff3d3d]/15 flex items-center justify-center shrink-0 mt-0.5"><AlertTriangle size={20} className="text-[#ff3d3d]" /></div>
+            <div><p className="text-[13px] text-[#e2e8f0] mb-1">Are you sure you want to delete this attendance record?</p><p className="text-[11px] text-[#8899aa]">This action cannot be undone.</p></div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" className="bg-[#141920] text-[#8899aa] hover:text-[#e2e8f0] border border-[#2e3a48] hover:border-[#f5a623]" onClick={() => setDeleteOpen(false)}>Cancel</Button>
+            <Button className="bg-[#ff3d3d] text-white hover:bg-[#cc2020] font-semibold" disabled={submitting} onClick={handleDelete}>{submitting ? 'Deleting...' : 'Delete'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
