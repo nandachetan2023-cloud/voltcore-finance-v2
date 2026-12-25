@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
 import { denyWithoutModule } from '@/lib/module-guard';
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const { clientId } = await params;
     const pdb = getDbForRequest(request);
+    const denied = await requireFinPermission(pdb, request, 'AR_VIEW', 'AR')
+    if (denied) return denied
     const contacts = await pdb.finClientContact.findMany({
       where: { clientId: Number(clientId) },
       orderBy: { id: 'asc' },

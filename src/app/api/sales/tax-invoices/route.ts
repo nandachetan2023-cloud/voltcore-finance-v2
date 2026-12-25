@@ -7,6 +7,7 @@ import {
   findJournalEntryByReference, reverseJournalEntry,
 } from '@/lib/gl-posting'
 import { requiredMissing } from '@/lib/required-fields'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,6 +45,8 @@ async function postSalesInvoiceGl(pdb: any, record: any) {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'AR_VIEW', 'AR')
+    if (denied) return denied
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
     if (id) {

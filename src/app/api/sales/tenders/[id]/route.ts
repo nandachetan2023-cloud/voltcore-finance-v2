@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
 import { denyWithoutModule } from '@/lib/module-guard';
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const { id } = await params;
     const pdb = getDbForRequest(request);
+    const denied = await requireFinPermission(pdb, request, 'AR_VIEW', 'AR')
+    if (denied) return denied
     const record = await pdb.finTender.findUnique({ where: { id: Number(id) }, include: INCLUDE });
     if (!record) {
       return NextResponse.json({ success: false, error: 'Tender not found' }, { status: 404 });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { hasPermission, isTenantAdmin } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,11 +32,33 @@ function toRow(p: any) {
   }
 }
 
+/**
+ * The commercial columns — contractValue, client and projectManager — are not
+ * for everyone, but the project list itself is: HR's employee analytics reads
+ * this route for project names and headcount, and it is not a finance screen,
+ * so denying it outright would blank that screen for HR users who hold no
+ * finance permission. Callers without a commercial permission therefore get the
+ * rows with those three fields dropped, same approach as /api/fin/parties.
+ */
+const COMMERCIAL: readonly string[] = ['client', 'contractValue', 'projectManager']
+
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const email = (request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || '').trim()
+    let full = isTenantAdmin(request)
+    if (!full) {
+      const held = await Promise.all(
+        ['GL_VIEW', 'PURCHASE_VIEW', 'AR_VIEW'].map((code) => hasPermission(pdb, email, code)),
+      )
+      full = held.some((h) => h.allowed)
+    }
+
     const records = await pdb.finProject.findMany({ orderBy: { createdAt: 'desc' } })
-    return NextResponse.json({ success: true, data: records.map(toRow) })
+    const rows = records.map(toRow).map((r) =>
+      full ? r : Object.fromEntries(Object.entries(r).filter(([k]) => !COMMERCIAL.includes(k))),
+    )
+    return NextResponse.json({ success: true, data: rows, fields: full ? 'full' : 'limited' })
   } catch (error) {
     console.error('Error fetching projects:', error)
     return NextResponse.json({ success: false, error: 'Failed to fetch projects' }, { status: 500 })

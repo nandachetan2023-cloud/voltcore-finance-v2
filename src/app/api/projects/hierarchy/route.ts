@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,8 @@ function rollUpBudget(jobs: any[], byId: Map<number, any>): void {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'PURCHASE_VIEW', 'Purchase')
+    if (denied) return denied
     const projects = await pdb.finProject.findMany({
       orderBy: { projectCode: 'asc' },
       include: {
