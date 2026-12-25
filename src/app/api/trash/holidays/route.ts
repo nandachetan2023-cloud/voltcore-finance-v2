@@ -20,9 +20,10 @@ export const dynamic = 'force-dynamic';
 // GET - Fetch deleted holidays
 export async function GET(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const deletedHolidays = await db.holiday.findMany({
       where: { isActive: false },
@@ -45,9 +46,10 @@ export async function GET(request: NextRequest) {
 // POST - Restore a holiday
 export async function POST(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 
@@ -76,9 +78,10 @@ export async function POST(request: NextRequest) {
 // DELETE - Permanently delete a holiday
 export async function DELETE(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 

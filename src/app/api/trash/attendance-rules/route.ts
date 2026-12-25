@@ -20,9 +20,10 @@ export const dynamic = 'force-dynamic';
 // GET - Fetch deleted attendance rules
 export async function GET(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const deletedRules = await db.attendanceRule.findMany({
       where: { isActive: false },
@@ -47,9 +48,10 @@ export async function GET(request: NextRequest) {
 // POST - Restore an attendance rule
 export async function POST(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 
@@ -78,9 +80,10 @@ export async function POST(request: NextRequest) {
 // DELETE - Permanently delete an attendance rule
 export async function DELETE(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 

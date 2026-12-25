@@ -29,10 +29,11 @@ const stripDeletedSuffix = (value: string | null | undefined) =>
 
 // GET - Fetch deleted employees
 export async function GET(request: NextRequest) {
-  const db = getDbForRequest(request);
   try {
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     // Only what the Recycle Bin renders - a name, the code and department it
     // shows as the row's detail, and the date it sorts by. This used to spread
@@ -74,10 +75,11 @@ export async function GET(request: NextRequest) {
 
 // POST - Restore an employee
 export async function POST(request: NextRequest) {
-  const db = getDbForRequest(request);
   try {
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 
@@ -141,10 +143,11 @@ export async function POST(request: NextRequest) {
 
 // DELETE - Permanently delete an employee
 export async function DELETE(request: NextRequest) {
-  const db = getDbForRequest(request);
   try {
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 

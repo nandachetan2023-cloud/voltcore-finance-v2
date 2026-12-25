@@ -29,10 +29,11 @@ export async function GET(request: NextRequest) {
 
 // POST - Restore a department
 export async function POST(request: NextRequest) {
-  const db = getDbForRequest(request);
   try {
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 
@@ -63,10 +64,11 @@ export async function POST(request: NextRequest) {
 
 // DELETE - Permanently delete a department
 export async function DELETE(request: NextRequest) {
-  const db = getDbForRequest(request);
   try {
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 

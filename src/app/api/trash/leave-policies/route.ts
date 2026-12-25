@@ -21,9 +21,10 @@ export const dynamic = 'force-dynamic';
 // GET - Fetch deleted leave policies
 export async function GET(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const deletedPolicies = await db.leavePolicy.findMany({
       where: { isActive: false },
@@ -43,9 +44,10 @@ export async function GET(request: NextRequest) {
 // POST - Restore a leave policy
 export async function POST(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 
@@ -74,9 +76,10 @@ export async function POST(request: NextRequest) {
 // DELETE - Permanently delete a leave policy
 export async function DELETE(request: NextRequest) {
   try {
-    const db = getDbForRequest(request);
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
+
+    const db = getDbForRequest(request);
 
     const { id } = await request.json();
 
