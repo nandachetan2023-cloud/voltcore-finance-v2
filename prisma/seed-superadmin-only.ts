@@ -3,8 +3,13 @@
  * Creates the superadmin login account.
  * Everything else (tenants, users, etc.) is managed through the superadmin UI.
  * 
- * Set SUPERADMIN_PASSWORD in .env first (at least 12 characters).
- * Run: bun run db:seed
+ * Reads SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD from .env (password at least
+ * 12 characters). Creating the account is safe to re-run. Pass --reset-password
+ * to re-hash the .env password onto an account that already exists; without it
+ * an existing account is left alone, so running this against a deployment never
+ * silently changes the live superadmin's password.
+ *
+ * Run: bun run db:seed   (or: npx tsx prisma/seed-superadmin-only.ts)
  */
 
 import { PrismaClient as SuperAdminClient } from '@prisma/superadmin-client'
@@ -18,8 +23,9 @@ async function main() {
   console.log('🌱 Seeding superadmin database...\n')
 
   // Create the superadmin login account
-  const superAdminEmail = 'admin@techpioneerhub.in'
+  const superAdminEmail = process.env.SUPERADMIN_EMAIL || 'admin@techpioneerhub.in'
   const superAdminPassword = process.env.SUPERADMIN_PASSWORD || ''
+  const resetPassword = process.argv.includes('--reset-password')
 
   const existingSA = await superadminDb.superAdminUser.findUnique({
     where: { email: superAdminEmail },
@@ -41,9 +47,20 @@ async function main() {
     console.log('✅ SuperAdmin account created')
     console.log(`   Email:    ${superAdminEmail}`)
     console.log('   Password: SUPERADMIN_PASSWORD from .env')
+  } else if (resetPassword) {
+    if (superAdminPassword.length < 12) {
+      throw new Error('Set SUPERADMIN_PASSWORD (at least 12 characters) in .env before resetting the password.')
+    }
+    await superadminDb.superAdminUser.update({
+      where: { id: existingSA.id },
+      data: { password: await bcrypt.hash(superAdminPassword, 12), isActive: true },
+    })
+    console.log('✅ SuperAdmin password reset from .env')
+    console.log(`   Email:    ${superAdminEmail}`)
   } else {
     console.log('ℹ️  SuperAdmin account already exists (password not changed)')
     console.log(`   Email:    ${superAdminEmail}`)
+    console.log('   Pass --reset-password to re-hash SUPERADMIN_PASSWORD onto it.')
   }
 
   console.log('\n🎉 Seed complete!')
