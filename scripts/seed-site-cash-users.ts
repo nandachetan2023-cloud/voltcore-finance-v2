@@ -13,7 +13,7 @@
  *   4. assigns the SITE_MGR finance role for that one site — only a Site Manager
  *      may write site petty cash and accept HO allocations
  *
- * It also links the existing SITE-004 book to the HO tag BALCO (both site records stay).
+ * It also gives the existing SITE-004 book (BALCO Smelter Korba) its HO site tag.
  *
  * Passwords are random, appended once to .env (git-ignored) as
  * SITE_CASH_<SITE>_EMAIL / SITE_CASH_<SITE>_PASSWORD and reused on later runs,
@@ -80,8 +80,11 @@ const SITES: SiteSpec[] = [
   { siteCode: 'LIPL', siteName: 'LIPL', hoSiteCode: 'LIPL', person: { firstName: 'Preetam', lastName: 'Das', email: 'preetam.das@voltcore.in', employeeCode: 'SCP-LIPL' } },
   { siteCode: 'WORKSHOP', siteName: 'WORKSHOP', hoSiteCode: 'WORKSHOP', person: { firstName: 'Suraj', lastName: 'Kumar', email: 'suraj.kumar@voltcore.in', employeeCode: 'SCP-WORKSHOP' } },
 ]
-// Existing books that only need their HO tag.
-const HO_TAGS = [{ bookSiteCode: 'SITE-004', hoSiteCode: 'BALCO' }]
+// Existing books that only need their HO tag. BALCO is the NAME of SITE-004
+// ("BALCO Smelter Korba"), not a site code of its own, so the book is tagged
+// with its own site the way TSPL, GAP, LIPL and WORKSHOP are. Looking for a
+// site coded 'BALCO' only ever printed a skip warning and left the tag unset.
+const HO_TAGS = [{ bookSiteCode: 'SITE-004', hoSiteCode: 'SITE-004' }]
 
 const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL! } } })
 const sadb = new SuperadminClient({ datasources: { db: { url: process.env.SUPERADMIN_DATABASE_URL! } } })

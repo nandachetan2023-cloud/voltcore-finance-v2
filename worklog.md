@@ -2453,4 +2453,24 @@ Still open:
 - The client's real TSPL/LIPL full names and the four login emails (placeholders in use: firstname.lastname@voltcore.in); re-run seed-site-cash-users.ts once confirmed (it reuses the same passwords).
 - Whether the client wants Folding/Vehicle/Labour/Material/Other on the server too, and the opening balance per site, remain open from the 19 Dec log.
 - Server rollout unchanged from the 19 Dec note: pull, prisma db push, then seed-site-cash-users.ts once the client's details are in.
-- Test allocations and one test "Vehicle Expenses" entry (Rs 750) were left in erp_mockdemo as sample data, each noted as a test in its remarks.
+- Test allocations and one test "Vehicle Expenses" entry (Rs 750) were left in erp_mockdemo as sample data, each noted as a test in its remarks.---
+Task ID: 53
+Agent: Main Agent
+Task: Petty cash letter items 2 and 3 — re-check, and give the BALCO book its HO site tag (2026-12-25)
+
+Work Log:
+- Re-checked plan items 2 (four site accounts) and 3 (duplicate HO book) rather than re-running them: both were already applied on 21 Dec (Task 52). erp_mockdemo has exactly one HO-kind book (HO-BOOK, matching HO_BOOK_CODE) and all four site books (TSPL 14 entries, GAP 4, LIPL 0, WORKSHOP 0), and .env holds all four SITE_CASH_<SITE>_EMAIL/PASSWORD pairs.
+- A dry run of scripts/seed-site-cash-users.ts (read-only; DATABASE_URL set to the tenant's exact dbUrl for the one command, since the script string-compares the two) created nothing and only offered to re-upsert the four logins, which reuses the password already in .env.
+- Corrected Task 52's note: the SITE-004/BALCO HO tag was NOT "already created in an earlier session". It was never set. HO_TAGS looked for a FinSite with siteCode 'BALCO', but BALCO is the NAME of SITE-004 ("BALCO Smelter Korba") and no site carries that code, so every run printed "SITE-004 or BALCO is not in Master Setup > Sites - skipped" and left hoSiteId null.
+- Fixed scripts/seed-site-cash-users.ts to tag SITE-004 with its own site, the way TSPL/GAP/LIPL/WORKSHOP are self-tagged, and set hoSiteId = 4 on the SITE-004 book in erp_mockdemo.
+- Impact was limited, not nil: bookForTag() (src/lib/cash-transfer.ts) falls back from hoSiteId to siteId, so HO allocations still reached the BALCO book. What was missing is the reverse direction - an accepted transfer tags its HO SITE FUND entry with locationSiteId from hoSiteId, so those entries were left untagged and dropped out of HO's per-site grouping.
+
+Verification:
+- tsc --noEmit: 0 errors.
+- The dry run now runs clean: no skip warning, nothing to create.
+- GET /api/fin/cash-transfers as admin: SITE-004 reports hoSite "BALCO Smelter Korba" with 3 managers able to accept; TSPL/GAP/LIPL/WORKSHOP unchanged with their own tags and 2 managers each; SITE-001/002/003/005 still untagged, as intended (no books for them in the letter).
+
+Still open (unchanged from Task 52):
+- Item 5 (new HO petty cash format): waiting on the client's file.
+- The client's real TSPL/LIPL full names and the four login emails.
+- Server rollout.
