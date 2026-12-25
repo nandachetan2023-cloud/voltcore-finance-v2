@@ -155,20 +155,27 @@ export async function hasAllSitesPermission(db: PrismaClient, email: string, per
  * permission — i.e. "the sites this account belongs to".
  *
  * `scoped` is false when the account holds no site-scoped finance assignment at
- * all (no assignments, or only all-sites ones). Callers use that to leave
- * non-finance users' lists untouched instead of emptying them.
+ * all (no assignments, or only all-sites ones).
+ *
+ * `assigned` says which of those two it is, and callers must check it: an
+ * account with no finance assignment whatsoever is NOT an all-sites account.
+ * Treating the two alike is how a plain employee came to read every site, job
+ * and purchase order on the tenant — `scoped: false` was taken to mean "leave
+ * the list untouched", which is right for a Director and wrong for everyone
+ * with no finance role at all.
  */
 export async function getAssignedSiteScope(
   db: PrismaClient,
   email: string,
-): Promise<{ scoped: boolean; siteCodes: string[] }> {
-  if (!email) return { scoped: false, siteCodes: [] }
+): Promise<{ scoped: boolean; assigned: boolean; siteCodes: string[] }> {
+  if (!email) return { scoped: false, assigned: false, siteCodes: [] }
   const rows = await db.finUserRole.findMany({
     where: { userEmail: email, isActive: true },
     select: { siteCode: true },
   })
-  if (rows.length === 0 || rows.some((r) => r.siteCode === null)) return { scoped: false, siteCodes: [] }
-  return { scoped: true, siteCodes: [...new Set(rows.map((r) => r.siteCode as string))] }
+  if (rows.length === 0) return { scoped: false, assigned: false, siteCodes: [] }
+  if (rows.some((r) => r.siteCode === null)) return { scoped: false, assigned: true, siteCodes: [] }
+  return { scoped: true, assigned: true, siteCodes: [...new Set(rows.map((r) => r.siteCode as string))] }
 }
 
 /** Checkes whether granting `roleCode` would violate a SoD rule for `email`. */

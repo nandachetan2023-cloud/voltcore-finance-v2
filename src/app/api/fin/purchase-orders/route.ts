@@ -33,11 +33,14 @@ export async function GET(request: NextRequest) {
     const pdb = getDbForRequest(request)
 
     // Site-scoped users only get their own sites' POs (same rule as /api/fin/jobs
-    // and /api/fin/sites); all-sites and non-finance accounts are unaffected.
+    // and /api/fin/sites); all-sites assignments are unaffected, and an account
+    // with no finance assignment at all gets nothing rather than every PO on the
+    // tenant — purchase orders carry vendor names and amounts.
     let where: any = {}
     if (!isTenantAdmin(request)) {
       const scope = await getAssignedSiteScope(pdb, request.cookies.get('erp_user_email')?.value || '')
       if (scope.scoped) where = { site: { siteCode: { in: scope.siteCodes } } }
+      else if (!scope.assigned) return NextResponse.json({ success: true, data: [] })
     }
 
     const records = await pdb.finPurchaseOrder.findMany({
