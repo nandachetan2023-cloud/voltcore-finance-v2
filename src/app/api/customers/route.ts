@@ -23,14 +23,39 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// Customer.updatedAt carries no @updatedAt and no @default, so Prisma treats
+// it as required on create. The old handler passed the request body straight
+// through, which meant every POST failed with a generic 500 - a validation
+// problem reported as a server fault.
+const OPTIONAL_FIELDS = ['contactPerson', 'email', 'phone', 'address', 'city', 'state', 'pincode'] as const
+
 export async function POST(request: NextRequest) {
   try {
     const db = getDbForRequest(request)
     const denied = await requireFinPermission(db, request, 'AR_CREATE', 'AR')
     if (denied) return denied
 
-    const body = await request.json()
-    const record = await db.customer.create({ data: body })
+    let body: any
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ success: false, error: 'A JSON body is required' }, { status: 400 })
+    }
+
+    const name = typeof body?.name === 'string' ? body.name.trim() : ''
+    if (!name) {
+      return NextResponse.json({ success: false, error: 'name is required' }, { status: 400 })
+    }
+
+    // Only the model's own columns, so an unknown key is ignored rather than
+    // throwing, and updatedAt is always supplied.
+    const data: Record<string, unknown> = { name, updatedAt: new Date() }
+    for (const field of OPTIONAL_FIELDS) {
+      const value = body?.[field]
+      if (typeof value === 'string' && value.trim()) data[field] = value.trim()
+    }
+
+    const record = await db.customer.create({ data: data as any })
     return NextResponse.json({ success: true, data: record }, { status: 201 })
   } catch (error) {
     console.error('Error creating customer:', error)
