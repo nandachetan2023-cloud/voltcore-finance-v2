@@ -1,11 +1,15 @@
-import { db } from '@/lib/db'
+import { db, getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
 // GET: List all purchase orders
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const denied = await requireFinPermission(getDbForRequest(request), request, 'PURCHASE_VIEW', 'Purchase')
+    if (denied) return denied
+
     const purchaseOrders = await db.purchaseOrder.findMany({
       orderBy: { createdAt: 'desc' },
     })
@@ -32,6 +36,9 @@ export async function POST() {
 // PUT: Update purchase order by id
 export async function PUT(request: NextRequest) {
   try {
+    const denied = await requireFinPermission(getDbForRequest(request), request, 'PURCHASE_EDIT', 'Purchase')
+    if (denied) return denied
+
     const body = await request.json()
     const { id, ...data } = body
 
@@ -68,6 +75,9 @@ export async function PUT(request: NextRequest) {
 // DELETE: Delete purchase order by id
 export async function DELETE(request: NextRequest) {
   try {
+    const denied = await requireFinPermission(getDbForRequest(request), request, 'PURCHASE_DELETE', 'Purchase')
+    if (denied) return denied
+
     const body = await request.json()
     const { id } = body
 

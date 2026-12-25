@@ -1,4 +1,5 @@
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
@@ -7,6 +8,13 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   const db = getDbForRequest(request)
   try {
+    // Identity only, not a finance permission: use-company-profile reads this
+    // on every screen, so a permission gate would blank the whole app for
+    // users who hold no finance role.
+    if (!request.cookies.get('erp_user_email')?.value) {
+      return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401 })
+    }
+
     const settings = await db.companySettings.findMany({
       select: { key: true, value: true, label: true, group: true },
       orderBy: { group: 'asc' },
@@ -28,6 +36,12 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const db = getDbForRequest(request)
   try {
+    // Writing company settings is an admin action - this upserts arbitrary
+    // keys, including db_mode, which switches the app between sample and
+    // actual data.
+    const denied = await requireFinPermission(db, request, 'ADMIN_EDIT', 'Admin')
+    if (denied) return denied
+
     const body = await request.json()
     const { settings, groups } = body
 
