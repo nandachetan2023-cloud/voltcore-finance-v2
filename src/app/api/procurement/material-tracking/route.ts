@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { denyWithoutModule } from '@/lib/module-guard'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -67,6 +68,8 @@ function prismaError(error: any, fallback: string) {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'PURCHASE_VIEW', 'Purchase')
+    if (denied) return denied
     const records = await pdb.finMaterialTrackingItem.findMany({ orderBy: { scheduledDate: 'desc' } })
     return NextResponse.json({ success: true, data: records })
   } catch (error) {

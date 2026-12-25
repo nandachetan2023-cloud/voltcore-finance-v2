@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -68,6 +68,8 @@ export async function GET(request: NextRequest) {
     if (!routineDate) return NextResponse.json({ success: false, error: 'date must be a valid YYYY-MM-DD date' }, { status: 400 })
 
     const db = getDbForRequest(request)
+    const denied = await requireFinPermission(db, request, 'INVENTORY_VIEW', 'Inventory')
+    if (denied) return denied
     const record = await db.finStoreRoutineCheck.findUnique({
       where: { siteId_routineDate_routineType: { siteId, routineDate, routineType } },
       include: { site: { select: { id: true, name: true, siteCode: true } } },

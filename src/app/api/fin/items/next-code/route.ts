@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
 import { nextItemCode } from '@/lib/auto-number';
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request);
+    const denied = await requireFinPermission(pdb, request, 'INVENTORY_VIEW', 'Inventory')
+    if (denied) return denied
     const raw = request.nextUrl.searchParams.get('categoryId');
 
     let categoryId: number | null = null;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { nextSeriesCode, withCodeRetry } from '@/lib/auto-number'
 import { repairDanglingBids } from '@/lib/rfq-bid-repair'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,6 +11,8 @@ const INCLUDE = { lineItems: true, bids: true, purchaseOrders: { select: { id: t
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'PURCHASE_VIEW', 'Purchase')
+    if (denied) return denied
     const records = await pdb.finRFQ.findMany({ include: INCLUDE, orderBy: { issueDate: 'desc' } })
     return NextResponse.json({ success: true, data: await repairDanglingBids(pdb, records) })
   } catch (error) {

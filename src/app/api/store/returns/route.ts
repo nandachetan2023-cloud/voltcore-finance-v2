@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { nextPrefixedCode } from '@/lib/auto-number'
 import { InsufficientStoreStockError, postReturnLinesToLedger, postSupplierReturnLinesToLedger } from '@/lib/store-ledger'
 
@@ -15,6 +15,8 @@ const INCLUDE = {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'INVENTORY_VIEW', 'Inventory')
+    if (denied) return denied
     const records = await pdb.finMaterialReturn.findMany({ orderBy: { returnDate: 'desc' }, include: INCLUDE })
     return NextResponse.json({ success: true, data: records })
   } catch (error) {

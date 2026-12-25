@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
-import { assertPermission } from '@/lib/fin-rbac';
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac';
 import { nextPrefixedCode } from '@/lib/auto-number';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +14,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request);
+    const denied = await requireFinPermission(pdb, request, 'INVENTORY_VIEW', 'Inventory')
+    if (denied) return denied
     const { searchParams } = new URL(request.url);
     const siteId = searchParams.get('siteId');
     const records = await pdb.finDieselLog.findMany({

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { createWithCode, fail, ok, optStr, parseId, serverError, str, toDate, ymd } from '@/lib/asset-api'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +25,8 @@ const clampUtil = (v: unknown) => Math.min(100, Math.max(0, Math.round(Number(v)
 export async function GET(request: NextRequest) {
   try {
     const db = getDbForRequest(request)
+    const denied = await requireFinPermission(db, request, 'INVENTORY_VIEW', 'Inventory')
+    if (denied) return denied
     const rows = await db.equipment.findMany({ orderBy: { id: 'desc' } })
     return ok(rows.map(toRow))
   } catch (e) {

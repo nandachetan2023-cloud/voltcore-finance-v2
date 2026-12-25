@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { nextPrefixedCode } from '@/lib/auto-number'
 
 export const dynamic = 'force-dynamic'
@@ -10,6 +10,8 @@ const INCLUDE = { site: { select: { id: true, name: true, siteCode: true } } }
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'INVENTORY_VIEW', 'Inventory')
+    if (denied) return denied
     const records = await pdb.finGatePass.findMany({ orderBy: { gatePassDate: 'desc' }, include: INCLUDE })
     return NextResponse.json({ success: true, data: records })
   } catch (error) {

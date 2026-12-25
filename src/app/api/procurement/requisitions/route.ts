@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { nextSeriesCode, withCodeRetry } from '@/lib/auto-number'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,6 +41,8 @@ function parseOptionalDate(v: unknown): Date | null | undefined | 'invalid' {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'PURCHASE_VIEW', 'Purchase')
+    if (denied) return denied
     const records = await pdb.finPurchaseRequisition.findMany({ include: INCLUDE, orderBy: { date: 'desc' } })
     return NextResponse.json({ success: true, data: records })
   } catch (error) {

@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { SC_INCLUDE, childRows, normalizeSubcontractBody } from '@/lib/procurement-subcontract'
 import { nextSeriesCode, withCodeRetry } from '@/lib/auto-number'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'PURCHASE_VIEW', 'Purchase')
+    if (denied) return denied
     const records = await pdb.finSubcontract.findMany({ include: SC_INCLUDE, orderBy: { startDate: 'desc' } })
     return NextResponse.json({ success: true, data: records })
   } catch (error) {

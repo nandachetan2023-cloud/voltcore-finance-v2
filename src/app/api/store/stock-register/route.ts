@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request);
+    const denied = await requireFinPermission(pdb, request, 'INVENTORY_VIEW', 'Inventory')
+    if (denied) return denied
     const { searchParams } = new URL(request.url);
     const itemCode = searchParams.get('itemCode') || undefined;
 

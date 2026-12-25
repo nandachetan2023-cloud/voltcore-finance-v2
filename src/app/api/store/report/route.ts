@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,6 +29,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function GET(request: NextRequest) {
   try {
     const db = getDbForRequest(request)
+    const denied = await requireFinPermission(db, request, 'INVENTORY_VIEW', 'Inventory')
+    if (denied) return denied
     const { searchParams } = new URL(request.url)
     const siteId = Number(searchParams.get('siteId'))
     const month = searchParams.get('month') ?? ''
