@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
-import { assertPermission, requireFinPermission } from '@/lib/fin-rbac';
+import { assertPermission, requireFinPermission, assignedSiteWhere } from '@/lib/fin-rbac';
 import { nextPrefixedCode } from '@/lib/auto-number';
 
 export const dynamic = 'force-dynamic';
@@ -16,10 +16,14 @@ export async function GET(request: NextRequest) {
     const pdb = getDbForRequest(request);
     const denied = await requireFinPermission(pdb, request, 'INVENTORY_VIEW', 'Inventory')
     if (denied) return denied
+    // Site-scoped users see only their own sites' rows; an all-sites assignment
+    // sees everything, and an account with no finance assignment sees nothing.
+    const scopeWhere = await assignedSiteWhere(pdb, request)
+    if (!scopeWhere) return NextResponse.json({ success: true, data: [] })
     const { searchParams } = new URL(request.url);
     const siteId = searchParams.get('siteId');
     const records = await pdb.finDieselLog.findMany({
-      where: siteId ? { siteId: Number(siteId) } : undefined,
+      where: { ...scopeWhere, ...(siteId ? { siteId: Number(siteId) } : {}) },
       orderBy: { logDate: 'desc' },
       include: INCLUDE,
     });

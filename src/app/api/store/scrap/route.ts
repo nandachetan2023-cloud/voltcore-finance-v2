@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission, assignedSiteWhere } from '@/lib/fin-rbac'
 import { nextPrefixedCode } from '@/lib/auto-number'
 
 export const dynamic = 'force-dynamic'
@@ -16,7 +16,11 @@ export async function GET(request: NextRequest) {
     const pdb = getDbForRequest(request)
     const denied = await requireFinPermission(pdb, request, 'INVENTORY_VIEW', 'Inventory')
     if (denied) return denied
-    const records = await pdb.finScrapEntry.findMany({ orderBy: { scrapDate: 'desc' }, include: INCLUDE })
+    // Site-scoped users see only their own sites' rows; an all-sites assignment
+    // sees everything, and an account with no finance assignment sees nothing.
+    const scopeWhere = await assignedSiteWhere(pdb, request)
+    if (!scopeWhere) return NextResponse.json({ success: true, data: [] })
+    const records = await pdb.finScrapEntry.findMany({ where: scopeWhere, orderBy: { scrapDate: 'desc' }, include: INCLUDE })
     return NextResponse.json({ success: true, data: records })
   } catch (error) {
     console.error('Error fetching scrap entries:', error)

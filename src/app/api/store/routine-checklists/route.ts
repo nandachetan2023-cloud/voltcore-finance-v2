@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission, siteAllowedForRequest } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,6 +70,12 @@ export async function GET(request: NextRequest) {
     const db = getDbForRequest(request)
     const denied = await requireFinPermission(db, request, 'INVENTORY_VIEW', 'Inventory')
     if (denied) return denied
+    // siteId comes from the query string, so it has to be checked against the
+    // caller's own sites rather than trusted.
+    const reqSite = await db.finSite.findUnique({ where: { id: siteId }, select: { siteCode: true } })
+    if (!(await siteAllowedForRequest(db, request, reqSite?.siteCode))) {
+      return NextResponse.json({ success: false, error: 'Not your site' }, { status: 403 })
+    }
     const record = await db.finStoreRoutineCheck.findUnique({
       where: { siteId_routineDate_routineType: { siteId, routineDate, routineType } },
       include: { site: { select: { id: true, name: true, siteCode: true } } },

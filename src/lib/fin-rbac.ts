@@ -235,6 +235,24 @@ export async function requireFinPermission(
   )
 }
 
+/**
+ * May this request's user see the given site? For routes that take a siteId or
+ * siteCode parameter rather than listing rows, where a site-scoped user could
+ * otherwise simply pass another site's id and read straight past their scope.
+ */
+export async function siteAllowedForRequest(
+  db: PrismaClient,
+  request: NextRequest,
+  siteCode: string | null | undefined,
+): Promise<boolean> {
+  if (isTenantAdmin(request)) return true
+  const email = (request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || '').trim()
+  const scope = await getAssignedSiteScope(db, email)
+  if (!scope.assigned) return false
+  if (!scope.scoped) return true
+  return !!siteCode && scope.siteCodes.includes(siteCode)
+}
+
 /** Checkes whether granting `roleCode` would violate a SoD rule for `email`. */
 export async function checkSodConflict(
   db: PrismaClient,

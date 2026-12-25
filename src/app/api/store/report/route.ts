@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { requireFinPermission } from '@/lib/fin-rbac'
+import { requireFinPermission, siteAllowedForRequest } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,6 +47,11 @@ export async function GET(request: NextRequest) {
 
     const site = await db.finSite.findUnique({ where: { id: siteId }, select: { id: true, siteCode: true, name: true } })
     if (!site) return NextResponse.json({ success: false, error: 'Site not found' }, { status: 404 })
+    // siteId comes from the query string, so a site-scoped user could otherwise
+    // ask for any site's store report by changing it.
+    if (!(await siteAllowedForRequest(db, request, site.siteCode))) {
+      return NextResponse.json({ success: false, error: 'Not your site' }, { status: 403 })
+    }
 
     const [grns, issues, returns, scrap, mrs, tools, equipment, gatePasses, verifications, storeItems, purchaseOrders, grnHistory, toolIssueLogs, routineChecks, toolItems] = await Promise.all([
       db.finStoreGrn.findMany({
