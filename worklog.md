@@ -2497,3 +2497,24 @@ Verification:
 Open / noted:
 - The HO screen's Site and Category FILTERS list only values that already appear in entries, so a brand-new name (OFFICE) shows in the entry form's dropdown but not in the filter until an entry uses it. Confirm with the client whether the filters should list the whole master instead.
 - HR's Branch master still has "HO Mumbai" (Branch id 9) and "Head Office Mumbai" (id 1); left alone because HR is live on the server.
+---
+Task ID: 55
+Agent: Main Agent
+Task: HO Petty Cash — remove the verification test entries from erp_mockdemo (2026-12-25)
+
+Work Log:
+- Checked the HO Petty Cash screen through its APIs. It worked (75 entries, canWrite true, every row with a voucher no and account type), but 29 of the 75 HO entries were test traffic from this session's verification suites, and "Paid out by category" was led by an untagged "(none)" bucket of Rs 2,01,101 - larger than any real category.
+- Identified the test set by FinCashTransfer.note, which groups cleanly: 'verification allocation' (14 Accepted, Rs 1,40,000 to TSPL), 'SoD branch check' (13 Accepted, Rs 10,101 to SITE-004), 'test' (1 Accepted, Rs 1,000), 'SoD check' (14 Cancelled, nothing posted), 'verification reject' (14 Rejected, nothing posted). Plus one standalone HO entry, HPC/2026/00007: a Rs 5,000 CREDIT booked to MEDICAL EXPENSES with description "test" - a receipt under an expense head.
+- Deleted in one transaction: 56 FinCashTransfer rows and 57 FinCashEntry rows (28 HO + 28 site + the standalone). Transfers first, because hoEntryId/siteEntryId are onDelete: Restrict; attachments cascade.
+- Kept, as demo material: the 6 realistic allocations (Monthly site imprest x2, Shutdown job expenses, Diesel and fuel, and the 2 "Test allocation (letter item 8)" to GAP) and the 2 Rejected "Test allocation to reject (letter item 8)" rows that demonstrate the reject flow.
+- Then backfilled the 4 SITE-004 allocation entries that had no Category/Site. They were untagged because the SITE-004 book had no hoSiteId until Task 53 earlier the same day; the fixed code takes locationSiteId from it. The tag was taken from each entry's own transfer row (toBookId -> book.hoSiteId), so it is derived from the record, not invented. "(none)" is now gone and every paid-out rupee is attributed.
+- Backup before the deletes: backups/erp_mockdemo-2026-12-25_before-test-cleanup.dump.
+
+Verification:
+- HO book: 75 -> 46 entries (40 CB-DEMO demo rows + the 6 kept allocations). TSPL book 14 -> 0. SITE-004 58 -> 40. Transfers 64 -> 8.
+- Tiles: received Rs 8,00,000, paid out Rs 3,47,840, closing Rs 4,52,160.
+- Paid out by category: BALCO 2,24,268 | TPP NTPC Barh 28,676 | JHARSUGUDA 28,372 | Coal India Rajmahal 27,764 | GAP 20,000 | TPP Adani Godda 18,760. No "(none)".
+
+Note for next time:
+- The verification suites (verify-sod, verify-transfer) WRITE real petty cash entries into whichever DB they run against, which is how this pollution arose. They were deliberately NOT re-run after the cleanup, because doing so would recreate exactly what was removed. Either point them at a scratch DB or have them delete what they create.
+- The demo entries still carry site names that are in neither of the client's lists (TPP Adani Godda, TPP NTPC Barh, Coal India Rajmahal, JHARSUGUDA), so the client's own categories sit among them in the filters. Retagging the 40 demo rows to the letter's categories is a separate call.
