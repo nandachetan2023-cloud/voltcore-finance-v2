@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { execSync } from 'child_process'
+import { requireSuperadmin } from '@/lib/superadmin-guard'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const { dbUrl } = await request.json()
     if (!dbUrl) return NextResponse.json({ success: false, error: 'dbUrl required' }, { status: 400 })

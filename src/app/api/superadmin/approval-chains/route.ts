@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { superadminDb } from '@/lib/superadmin-db'
+import { requireSuperadmin } from '@/lib/superadmin-guard'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const { searchParams } = new URL(request.url)
     const tenantId = searchParams.get('tenantId')
@@ -26,6 +29,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { tenantId, requesterRoleId, name, description, steps } = body
@@ -63,6 +68,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { id, steps, requesterRoleId, ...data } = body
@@ -103,6 +110,8 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { id } = body

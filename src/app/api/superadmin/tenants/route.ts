@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { superadminDb } from '@/lib/superadmin-db'
 import { compressLogoDataUrl } from '@/lib/logo-utils'
+import { requireSuperadmin } from '@/lib/superadmin-guard'
 
 export const dynamic = 'force-dynamic'
 
 // GET: list all tenants
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const tenants = await superadminDb.tenant.findMany({
       orderBy: { createdAt: 'asc' },
@@ -20,6 +23,8 @@ export async function GET() {
 
 // POST: create tenant
 export async function POST(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { name, slug, dbUrl, notes, logoUrl, maxAccounts, enabledModules } = body
@@ -44,6 +49,8 @@ export async function POST(request: NextRequest) {
 
 // PUT: update tenant
 export async function PUT(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { id, ...data } = body
@@ -59,6 +66,8 @@ export async function PUT(request: NextRequest) {
 
 // DELETE: delete tenant
 export async function DELETE(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { id } = body

@@ -12,9 +12,21 @@ export default function SuperAdminPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const sa = localStorage.getItem('sa_auth');
-    if (sa) setAuthed(true);
-    setLoading(false);
+    // The localStorage marker alone is not proof of a session: the httpOnly
+    // cookie the API authenticates against expires after 24 hours, so ask the
+    // server rather than render a dashboard whose every call would 401.
+    (async () => {
+      if (!localStorage.getItem('sa_auth')) { setLoading(false); return; }
+      try {
+        const res = await fetch('/api/superadmin/auth');
+        if (res.ok) setAuthed(true);
+        else localStorage.removeItem('sa_auth');
+      } catch {
+        localStorage.removeItem('sa_auth');
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -41,7 +53,12 @@ export default function SuperAdminPage() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Clear the httpOnly session cookie too, not just the local marker — the
+    // cookie is what /api/superadmin/* authenticates against.
+    try {
+      await fetch('/api/superadmin/auth', { method: 'DELETE' });
+    } catch {}
     localStorage.removeItem('sa_auth');
     setAuthed(false);
   };

@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { superadminDb } from '@/lib/superadmin-db'
 import { getClientForUrl } from '@/lib/db'
 import type { PrismaClient } from '@prisma/client'
+import { requireSuperadmin } from '@/lib/superadmin-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,6 +19,8 @@ async function getTenantDb(tenantId: string): Promise<PrismaClient | null> {
 
 // GET: fetch deleted items of a given type from a tenant's DB
 export async function GET(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   const { searchParams } = new URL(request.url)
   const tenantId = searchParams.get('tenantId')
   const type = searchParams.get('type')
@@ -77,6 +80,8 @@ export async function GET(request: NextRequest) {
 
 // POST: restore an item
 export async function POST(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   const { searchParams } = new URL(request.url)
   const tenantId = searchParams.get('tenantId')
 
@@ -116,6 +121,8 @@ export async function POST(request: NextRequest) {
 
 // DELETE: permanently delete an item
 export async function DELETE(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   const { searchParams } = new URL(request.url)
   const tenantId = searchParams.get('tenantId')
 

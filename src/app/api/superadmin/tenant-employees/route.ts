@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { superadminDb } from '@/lib/superadmin-db'
 import { getClientForUrl } from '@/lib/db'
+import { requireSuperadmin } from '@/lib/superadmin-guard'
 
 export const dynamic = 'force-dynamic'
 
 // GET: fetch employees from a tenant's own DB for autofill in user management
 // Excludes employees who already have a TenantUser account linked to them
 export async function GET(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const { searchParams } = new URL(request.url)
     const tenantId = searchParams.get('tenantId')

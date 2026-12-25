@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { superadminDb } from '@/lib/superadmin-db'
 import bcrypt from 'bcryptjs'
+import { requireSuperadmin } from '@/lib/superadmin-guard'
 
 export const dynamic = 'force-dynamic'
 
 // GET: list all tenant users (optionally filter by tenantId)
 export async function GET(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const { searchParams } = new URL(request.url)
     const tenantId = searchParams.get('tenantId')
@@ -27,6 +30,8 @@ export async function GET(request: NextRequest) {
 
 // POST: create tenant user
 export async function POST(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { tenantId, name, email, password, phone, allowedModules, createdBySuperadmin, employeeId } = body
@@ -54,6 +59,8 @@ export async function POST(request: NextRequest) {
 
 // PUT: update tenant user (name, phone, allowedModules, isActive, or reset password)
 export async function PUT(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     // Strip fields that can't be directly updated or are UI-only
@@ -77,6 +84,8 @@ export async function PUT(request: NextRequest) {
 
 // DELETE: delete tenant user
 export async function DELETE(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { id } = body

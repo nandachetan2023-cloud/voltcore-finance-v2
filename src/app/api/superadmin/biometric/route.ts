@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { superadminDb } from '@/lib/superadmin-db'
 import { getClientForUrl } from '@/lib/db'
+import { requireSuperadmin } from '@/lib/superadmin-guard'
 
 export const dynamic = 'force-dynamic'
 
 // GET: list biometric configs (optionally filter by tenantId)
 export async function GET(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const { searchParams } = new URL(request.url)
     const tenantId = searchParams.get('tenantId')
@@ -26,6 +29,8 @@ export async function GET(request: NextRequest) {
 
 // POST: create biometric config
 export async function POST(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { tenantId, siteId, siteName, baseUrl, corporateId, username, password } = body
@@ -50,6 +55,8 @@ export async function POST(request: NextRequest) {
 
 // PUT: update biometric config
 export async function PUT(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { id, password, ...rest } = body
@@ -154,6 +161,8 @@ export async function PUT(request: NextRequest) {
 
 // DELETE: delete biometric config
 export async function DELETE(request: NextRequest) {
+  const denied = await requireSuperadmin(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { id } = body
