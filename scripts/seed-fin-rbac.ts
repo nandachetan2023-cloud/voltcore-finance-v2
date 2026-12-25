@@ -139,7 +139,10 @@ async function main() {
   // once when the model existed; these demo rows are restored deterministically).
   const demoAssignments: Array<{ email: string; name: string | null; role: string; siteCode: string | null }> = [
     { email: 'finance_admin@voltcore.in', name: null, role: 'FINANCE_MGR', siteCode: null },
-    { email: 'finance_admin@voltcore.in', name: null, role: 'SITE_MGR', siteCode: 'SITE-004' },
+    // No SITE_MGR for finance_admin. It used to hold SITE_MGR at SITE-004, which
+    // let the HO side also write that site's petty cash and accept its own
+    // allocations' counterpart - the separation Site Petty Cash relies on
+    // ("Finance has read-only access") did not hold for that one site.
     { email: 'custodian@test.com', name: 'Test Custodian', role: 'CUSTODIAN', siteCode: 'SITE-004' },
     { email: 'sitemanager@voltcore.in', name: 'Ankit Verma', role: 'SITE_MGR', siteCode: 'SITE-004' },
   ]

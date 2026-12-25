@@ -2539,3 +2539,19 @@ Verification:
 
 Action for the user:
 - Log out and log back in. The site list is fetched once when a screen mounts and the DB choice is fixed at login, so an open session keeps showing the old list until then.
+---
+Task ID: 57
+Agent: Main Agent
+Task: Remove finance_admin's SITE_MGR assignment at SITE-004 (2026-12-26)
+
+Work Log:
+- Site Petty Cash enforces segregation of duties: GET returns every site's entries to Finance, while every write goes through denyUnlessSiteManager, which requires the caller to be Site Manager OF THAT SITE even when they hold PETTYCASH_CREATE ("Finance has read-only access").
+- finance_admin@voltcore.in held SITE_MGR at SITE-004, so for that one site the separation did not hold: the HO side could also write the site's petty cash.
+- The assignment was seeded, not hand-made (scripts/seed-fin-rbac.ts:142), so deleting only the row would have returned on the next run of that script. Removed the line, with a comment saying why, and deleted the row from BOTH databases (erp_mockdemo and voltcore_erp).
+- finance_admin keeps DIRECTOR and FINANCE_MGR (both all-sites); only the site-scoped SITE_MGR row is gone.
+
+Verification:
+- tsc --noEmit: 0 errors.
+- finance_admin POST to SITE-004 petty cash: 403 "Only the Site Manager of SITE-004 can add or change its petty cash entries — Finance has read-only access"; row count 205 -> 205, nothing written. It was 201 Created before.
+- SITE-004 still has 2 Site Managers (sitemanager@, site.incharge@), so it stays selectable in the HO allocation dropdown and allocations can still be accepted.
+- A probe entry the earlier GAP test created (SPC/GAP/2026/0005, Rs 123 "permission probe") was deleted; GAP back to 4 entries, no probe rows anywhere.
