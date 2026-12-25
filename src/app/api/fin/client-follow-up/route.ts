@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
+import { requireFinPermission } from '@/lib/fin-rbac';
 
 export async function GET(request: NextRequest) {
   try {
     const db = await getDbForRequest(request);
+    const denied = await requireFinPermission(db, request, 'AR_VIEW', 'AR');
+    if (denied) return denied;
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const clientName = searchParams.get('clientName');

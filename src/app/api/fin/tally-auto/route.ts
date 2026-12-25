@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 import { deriveFinYear } from '@/lib/tally-xml'
 
 export const dynamic = 'force-dynamic'
@@ -8,6 +9,10 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+    // This GET mutates (it can create a SyncConfig row and run a sync), so it
+    // is gated like an export rather than left open as a bare read.
+    const denied = await requireFinPermission(pdb, request, 'GL_EXPORT', 'GL')
+    if (denied) return denied
     const { searchParams } = new URL(request.url)
     const dryRun = searchParams.get('dryRun') === '1' || searchParams.get('dryRun') === 'true'
     const trigger = searchParams.get('trigger') || 'scheduled'

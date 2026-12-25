@@ -1,10 +1,14 @@
-import { db } from '@/lib/db'
+import { db, getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {
+    const denied = await requireFinPermission(getDbForRequest(request), request, 'ADMIN_VIEW', 'Admin')
+    if (denied) return denied
+
     const [configs, logs, dbMode] = await Promise.all([
       db.syncConfig.findMany({ orderBy: { module: 'asc' } }),
       db.syncLog.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
