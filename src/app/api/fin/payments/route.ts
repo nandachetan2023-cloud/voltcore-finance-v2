@@ -19,6 +19,18 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+
+    // This answers with bank account numbers, IFSC codes and live balances, plus
+    // the outstanding-payable and paid-this-month totals. None of it is
+    // site-linked, so there is nothing to scope by: it needs AP_VIEW outright.
+    // Until this check existed, any signed-in account — including an employee
+    // with no finance role at all — could read the whole treasury position.
+    const actorEmail = request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || ''
+    const denied = await assertPermission(pdb, actorEmail.trim(), 'AP_VIEW', { request, module: 'AP', siteCode: null })
+    if (!denied.allowed) {
+      return NextResponse.json({ success: false, error: denied.reason || 'Not allowed' }, { status: 403 })
+    }
+
     const [payables, bankAccounts, recentTxns] = await Promise.all([
       pdb.accountsPayable.findMany({
         where: { status: { in: ['Approved', 'Partially Paid'] } },

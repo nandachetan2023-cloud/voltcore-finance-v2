@@ -1,13 +1,50 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { getAssignedSiteScope, hasPermission, isTenantAdmin } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
+
+/**
+ * The party master carries GSTINs, PANs, addresses, contacts, TDS rates and
+ * contract values, and it used to be returned in full to any signed-in account.
+ * FinParty has no siteId, so there is nothing to scope by; access is decided by
+ * what the caller is entitled to see instead:
+ *
+ *   AP_VIEW / AR_VIEW, or tenant admin  -> the full records
+ *   any other finance assignment        -> names only, enough for a dropdown
+ *   no finance assignment at all        -> nothing
+ *
+ * The middle tier matters: Site Incharges hold neither AP_VIEW nor AR_VIEW but
+ * do need party names for the site petty-cash import, so emptying the list for
+ * them would break that screen while dropping the tax identifiers does not.
+ */
+const PARTY_NAME_FIELDS = {
+  id: true, code: true, name: true, shortName: true, partyType: true, isActive: true,
+} as const
 
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
-    const records = await pdb.finParty.findMany({ orderBy: { name: 'asc' } })
-    return NextResponse.json({ success: true, data: records })
+    const email = (request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || '').trim()
+
+    let full = isTenantAdmin(request)
+    if (!full) {
+      const [ap, ar] = await Promise.all([
+        hasPermission(pdb, email, 'AP_VIEW'),
+        hasPermission(pdb, email, 'AR_VIEW'),
+      ])
+      full = ap.allowed || ar.allowed
+      if (!full) {
+        const scope = await getAssignedSiteScope(pdb, email)
+        if (!scope.assigned) return NextResponse.json({ success: true, data: [], fields: 'none' })
+      }
+    }
+
+    const records = await pdb.finParty.findMany({
+      orderBy: { name: 'asc' },
+      ...(full ? {} : { select: PARTY_NAME_FIELDS }),
+    })
+    return NextResponse.json({ success: true, data: records, fields: full ? 'full' : 'names' })
   } catch (error) {
     console.error('Error fetching:', error)
     return NextResponse.json({ success: false, error: 'Failed to fetch data' }, { status: 500 })
