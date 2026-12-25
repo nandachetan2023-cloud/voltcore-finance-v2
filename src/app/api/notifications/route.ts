@@ -8,8 +8,18 @@ function getCallerEmail(request: NextRequest): string | null {
   return request.cookies.get('erp_user_email')?.value || null
 }
 
+// Fail closed: a request with no role cookie is NOT an admin. This used to
+// default to 'admin', so a caller with no cookies at all was treated as one
+// and handed the __admin_broadcast__ pseudo-inbox.
 function getCallerRole(request: NextRequest): string {
-  return request.cookies.get('erp_user_role')?.value || 'admin'
+  return request.cookies.get('erp_user_role')?.value || ''
+}
+
+// The broadcast pseudo-inbox is only for a signed-in admin — an admin role
+// with no identity behind it is an unauthenticated caller, not an admin.
+function seesBroadcastInbox(request: NextRequest): boolean {
+  const role = getCallerRole(request)
+  return !!getCallerEmail(request) && (role === 'admin' || role === 'superadmin')
 }
 
 const shape = (n: any) => ({
@@ -40,8 +50,7 @@ const shape = (n: any) => ({
 export async function GET(request: NextRequest) {
   const db = getDbForRequest(request)
   const userEmail = getCallerEmail(request)
-  const role = getCallerRole(request)
-  const isAdmin = role === 'admin'
+  const isAdmin = seesBroadcastInbox(request)
 
   try {
     const { searchParams } = new URL(request.url)
@@ -115,7 +124,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const db = getDbForRequest(request)
   const callerEmail = getCallerEmail(request)
-  const isAdmin = getCallerRole(request) === 'admin'
+  const isAdmin = seesBroadcastInbox(request)
   try {
     const body = await request.json()
     const { notificationId, markAllRead, isRead } = body
@@ -158,11 +167,19 @@ export async function POST(request: NextRequest) {
     }
 
     // Create a notification (used by the Finance Assistant to share alerts).
+    //
+    // The recipient is the caller unless the caller is an admin. Before this,
+    // body.userEmail was taken as given, so anyone could drop a notification
+    // with an arbitrary title, message and link into anyone else's inbox.
     if (body.title || body.message) {
+      if (!callerEmail) {
+        return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401 })
+      }
+      const target = isAdmin && body.userEmail ? String(body.userEmail) : callerEmail
       const n = await db.notification.create({
         data: {
           userId: body.userId ?? 0,
-          userEmail: body.userEmail ?? '',
+          userEmail: target,
           title: body.title ?? 'Notification',
           message: body.message ?? '',
           type: body.type ?? 'info',
@@ -186,7 +203,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const db = getDbForRequest(request)
   const callerEmail = getCallerEmail(request)
-  const isAdmin = getCallerRole(request) === 'admin'
+  const isAdmin = seesBroadcastInbox(request)
   try {
     const body = await request.json()
     const { notificationId, clearRead } = body
