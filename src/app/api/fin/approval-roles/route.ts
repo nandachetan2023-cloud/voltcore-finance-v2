@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { upsertFinUserRole } from '@/lib/fin-rbac'
+import { upsertFinUserRole, requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,6 +20,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const email = searchParams.get('email')
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'ADMIN_VIEW', 'Admin')
+  if (denied) return denied
     if (email) {
       const rows = await pdb.finUserRole.findMany({
         where: { userEmail: email, isActive: true },

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { postJournalEntry, GL_ACCOUNTS, checkPostedJournalEntry, reverseJournalEntry } from '@/lib/gl-posting'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { notifyFinance, deriveFinYear, FIN_TEAM, inr } from '@/lib/notification-bus'
 import { nextSeriesCode, withCodeRetry } from '@/lib/auto-number'
 
@@ -165,6 +165,8 @@ async function postBillToLedger(tx: any, bill: any, inputAccountCode: string | n
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'AP_VIEW', 'AP')
+  if (denied) return denied
     const records = await pdb.accountsPayable.findMany({
       orderBy: { dueDate: 'asc' },
       include: { site: true, taxCode: true, po: { select: { id: true, poNo: true } }, lines: { orderBy: { id: 'asc' } } },

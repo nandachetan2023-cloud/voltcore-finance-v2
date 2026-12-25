@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import * as XLSX from 'xlsx'
-import { isTenantAdmin } from '@/lib/fin-rbac'
+import { isTenantAdmin, requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -131,6 +131,8 @@ function parseExpenseClaim(ws: XLSX.WorkSheet): Record<string, unknown>[] {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_EXPORT', 'GL')
+  if (denied) return denied
     // ?type=DayBook → only the latest import of that type, with its parsed rows
     // (the Day Book / Sales Register / Sundry report screens read this).
     const type = new URL(request.url).searchParams.get('type')

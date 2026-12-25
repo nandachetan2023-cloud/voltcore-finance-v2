@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { validateJournalDimensions } from '@/lib/fin-journal-dimensions'
 import { FREQUENCIES, parseTemplateLines, templateTotals } from '@/lib/fin-recurring'
 import { toISODate } from '@/lib/iso-date'
@@ -13,6 +13,8 @@ const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const rows = await pdb.finRecurringJournal.findMany({
       include: { template: { select: { id: true, name: true, voucherType: true, lines: true, isActive: true } } },
       orderBy: [{ status: 'asc' }, { nextRunDate: 'asc' }],

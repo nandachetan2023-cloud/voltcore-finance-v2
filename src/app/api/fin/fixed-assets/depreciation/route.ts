@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { postJournalEntry } from '@/lib/gl-posting'
 import { periodEnd, previewDepreciation } from '@/lib/fin-assets'
 
@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
     const period = new URL(request.url).searchParams.get('period') || ''
     if (!PERIOD_RE.test(period)) return NextResponse.json({ success: false, error: 'Period must be YYYY-MM' }, { status: 400 })
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const rows = previewDepreciation(await loadAssets(pdb), period)
     return NextResponse.json({ success: true, data: { period, rows, total: Math.round(rows.reduce((s, r) => s + r.amount, 0) * 100) / 100 } })
   } catch (error) {

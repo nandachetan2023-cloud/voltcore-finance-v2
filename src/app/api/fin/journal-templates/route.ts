@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { parseTemplateLines, templateTotals } from '@/lib/fin-recurring'
 
 export const dynamic = 'force-dynamic'
@@ -32,6 +32,8 @@ async function validate(pdb: any, body: any, selfId?: number) {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const rows = await pdb.finJournalTemplate.findMany({
       orderBy: { name: 'asc' },
       include: { _count: { select: { recurring: true } } },

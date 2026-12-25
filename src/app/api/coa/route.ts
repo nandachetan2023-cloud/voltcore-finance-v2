@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { nextAccountCode, withCodeRetry, isBlank } from '@/lib/auto-number'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +23,8 @@ async function denyCoaChange(request: NextRequest, code: string) {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const records = await pdb.finAccount.findMany({
       orderBy: [{ sortOrder: 'asc' }, { accountCode: 'asc' }],
     })

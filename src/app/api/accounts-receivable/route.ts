@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { postJournalEntry, GL_ACCOUNTS, checkPostedJournalEntry, reverseJournalEntry } from '@/lib/gl-posting'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { nextSeriesCode, withCodeRetry, isBlank } from '@/lib/auto-number'
 
 export const dynamic = 'force-dynamic'
@@ -41,6 +41,8 @@ async function resolveApprovedTax(pdb: any, amount: number, taxCodeId: unknown) 
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'AR_VIEW', 'AR')
+  if (denied) return denied
     const records = await pdb.accountsReceivable.findMany({ orderBy: { dueDate: 'asc' }, include: { site: true, workOrder: true } })
     return NextResponse.json({ success: true, data: records })
   } catch (error) {

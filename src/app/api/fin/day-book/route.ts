@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 /**
  * ERP vouchers in Tally Day Book shape: every Posted journal entry becomes one
@@ -30,6 +31,8 @@ const prefixOf = (entryNo: string) => entryNo.split('/')[0]
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const entries = await pdb.finJournalEntry.findMany({
       where: { status: 'Posted' },
       orderBy: [{ entryDate: 'desc' }, { id: 'desc' }],

@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { nextLedgerCode, withCodeRetry, isBlank } from '@/lib/auto-number'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const [finRecords, postedLines] = await Promise.all([
       pdb.finAccount.findMany({
         orderBy: { accountCode: 'asc' },

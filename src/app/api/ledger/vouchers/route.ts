@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,6 +22,8 @@ function dayKey(d: Date): string {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const { searchParams } = new URL(request.url)
     const code = searchParams.get('code')
     if (!code) return NextResponse.json({ success: false, error: 'Account code is required' }, { status: 400 })

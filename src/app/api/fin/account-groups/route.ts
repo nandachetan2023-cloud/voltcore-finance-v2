@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { PRIMARY_GROUPS, TALLY_TREE, canonicalGroupName, isBuiltinGroup, natureOf, tallyGroup } from '@/lib/tally-groups'
 
 export const dynamic = 'force-dynamic'
@@ -24,6 +24,8 @@ function canonicalParent(v: unknown): string {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const [custom, counts] = await Promise.all([
       pdb.finAccountGroup.findMany({ orderBy: [{ parent: 'asc' }, { name: 'asc' }] }),
       pdb.finAccount.groupBy({ by: ['group'], _count: { _all: true } }),

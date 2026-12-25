@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 /**
  * Party-wise closing balances from the ERP's own sub-ledgers, in the shape of
@@ -34,6 +35,8 @@ const finish = (map: Map<string, Row>) => [...map.values()].map(r => ({ ...r, de
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const [ar, inv, ap] = await Promise.all([
       pdb.accountsReceivable.findMany({ select: { client: true, totalAmount: true, receivedAmount: true, tdsAmount: true, otherDeduction: true, status: true } }),
       pdb.finInvoice.findMany({ select: { client: true, party: { select: { name: true } }, grandTotal: true, balanceAmount: true, receivedAmount: true, tdsDeduction: true, status: true } }),

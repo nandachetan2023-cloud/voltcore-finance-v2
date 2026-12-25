@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { nextPrefixedCode } from '@/lib/auto-number'
 import { postJournalEntry, reverseJournalEntry, GL_ACCOUNTS } from '@/lib/gl-posting'
 import { primaryOf, tallyHeadOf } from '@/lib/tally-groups'
@@ -35,6 +35,8 @@ export async function GET(request: NextRequest) {
     const type = new URL(request.url).searchParams.get('type') as VoucherType | null
     if (!type || !(type in TYPES)) return NextResponse.json({ success: false, error: `type must be one of: ${Object.keys(TYPES).join(', ')}` }, { status: 400 })
     const pdb = getDbForRequest(request)
+    const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+    if (denied) return denied
     const entries = await pdb.finJournalEntry.findMany({
       where: { voucherType: type },
       orderBy: [{ entryDate: 'desc' }, { id: 'desc' }],

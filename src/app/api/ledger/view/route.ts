@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { primaryOf } from '@/lib/tally-groups'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +30,8 @@ const DEBIT_NORMAL = new Set(['Asset', 'Expense'])
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const { searchParams } = new URL(request.url)
     const from = searchParams.get('from') || null
     const to = searchParams.get('to') || null

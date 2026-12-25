@@ -14,7 +14,7 @@ import {
   buildCombinedBatchXml,
   formatTallyDate,
 } from '@/lib/tally-xml'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import crypto from 'crypto'
 
 export const dynamic = 'force-dynamic'
@@ -37,6 +37,8 @@ export async function GET(request: NextRequest) {
     const conn = getConnection()
     const testResult = await testTallyConnection(conn)
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_EXPORT', 'GL')
+  if (denied) return denied
 
     const [partyCount, invoiceCount, receiptCount, journalCount, grnCount, creditNoteCount] = await Promise.all([
       pdb.finParty.count({ where: { isActive: true } }),

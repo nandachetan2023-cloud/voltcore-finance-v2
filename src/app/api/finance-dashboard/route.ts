@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { apBalance, apPaid, arBalance, arReceived, isOverdue } from '@/lib/outstanding'
 import { livePos } from '@/lib/rfq-evaluation'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
 
     const [arRecords, apRecords, bankAccounts, journalEntries, budgetItems, paymentAdvices, pettyCash, finInvoices, purchaseOrders, parties, expenseClaims, creditNotes, assets, alerts, followUps, accounts, finJournalEntries, materialIssues, mootBills, finSites] = await Promise.all([
       pdb.accountsReceivable.findMany(),

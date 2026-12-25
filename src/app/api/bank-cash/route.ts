@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'BANKRECONCILIATION_VIEW', 'BankReconciliation')
+  if (denied) return denied
     const accounts = await pdb.bankAccount.findMany({ orderBy: { accountName: 'asc' } })
     const transactions = await pdb.bankTransaction.findMany({ orderBy: { date: 'desc' } })
     return NextResponse.json({ success: true, data: { accounts, transactions } })

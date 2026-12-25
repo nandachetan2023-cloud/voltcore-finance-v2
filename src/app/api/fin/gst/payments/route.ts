@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { nextPrefixedCode } from '@/lib/auto-number'
 import { postJournalEntry, reverseJournalEntry, GL_ACCOUNTS } from '@/lib/gl-posting'
 import { periodRange } from '@/lib/fin-gst'
@@ -15,6 +15,8 @@ const actorOf = (request: NextRequest, body?: { actor?: string }) => body?.actor
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const [rows, taxCodes] = await Promise.all([
       pdb.finGstPayment.findMany({ orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }] }),
       pdb.finTaxCode.findMany({ where: { status: 'Approved' }, select: { inputAccountCode: true, outputAccountCode: true } }),

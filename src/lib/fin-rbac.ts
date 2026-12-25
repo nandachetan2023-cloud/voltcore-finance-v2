@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client'
-import { NextRequest } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 
 // ── Finance RBAC helpers ────────────────────────────────────────────
 // Enforce role-permission checks and Segregation-of-Duties against the
@@ -206,6 +206,33 @@ export async function assignedSiteWhere(
     return relation === 'self' ? codes : { site: codes }
   }
   return scope.assigned ? {} : null
+}
+
+/**
+ * Gate for a read-only finance route: returns a 403 response to return as-is
+ * when the caller may not see this data, or null when the request may proceed.
+ *
+ *   const denied = await requireFinPermission(db, request, 'GL_VIEW', 'GL')
+ *   if (denied) return denied
+ *
+ * For the many report, register and master-data routes that have no site column
+ * to scope by, so the only sensible question is whether the caller holds the
+ * module's VIEW permission at all. Tenant admins pass through, as they do in
+ * assertPermission.
+ */
+export async function requireFinPermission(
+  db: PrismaClient,
+  request: NextRequest,
+  permissionCode: string,
+  module: string,
+): Promise<NextResponse | null> {
+  const email = (request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || '').trim()
+  const decision = await assertPermission(db, email, permissionCode, { request, module, siteCode: null })
+  if (decision.allowed) return null
+  return NextResponse.json(
+    { success: false, error: decision.reason || 'Not allowed' },
+    { status: 403 },
+  )
 }
 
 /** Checkes whether granting `roleCode` would violate a SoD rule for `email`. */

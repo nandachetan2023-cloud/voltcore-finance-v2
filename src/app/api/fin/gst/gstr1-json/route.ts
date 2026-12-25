@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { buildGstr1Json, collectOutward, companyGstin, fp, isGstin, periodRange } from '@/lib/fin-gst'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,6 +9,8 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_EXPORT', 'GL')
+  if (denied) return denied
     const period = new URL(request.url).searchParams.get('period') || ''
     try { periodRange(period) } catch (e: any) { return NextResponse.json({ success: false, error: e.message }, { status: 400 }) }
     const gstin = await companyGstin(pdb)

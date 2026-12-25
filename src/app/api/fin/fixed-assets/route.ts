@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { nextPrefixedCode } from '@/lib/auto-number'
 import { postJournalEntry, GL_ACCOUNTS } from '@/lib/gl-posting'
 import { accumulatedOf } from '@/lib/fin-assets'
@@ -29,6 +29,8 @@ function shape(a: any) {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const id = new URL(request.url).searchParams.get('id')
     if (id) {
       const a = await pdb.finAsset.findUnique({ where: { id: Number(id) }, include: { depreciationLines: { orderBy: { period: 'asc' } }, site: { select: { siteCode: true, name: true } } } })

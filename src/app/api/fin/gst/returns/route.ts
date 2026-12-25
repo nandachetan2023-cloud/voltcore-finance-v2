@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, requireFinPermission } from '@/lib/fin-rbac'
 import { collectInward, collectOutward, companyGstin, periodRange, periodSummary } from '@/lib/fin-gst'
 import { toISODate } from '@/lib/iso-date'
 
@@ -14,6 +14,8 @@ const STATUSES = ['Draft', 'Ready', 'Filed']
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'GL_VIEW', 'GL')
+  if (denied) return denied
     const period = new URL(request.url).searchParams.get('period')
     if (!period) {
       const rows = await pdb.finGstReturn.findMany({ orderBy: [{ period: 'desc' }, { returnType: 'asc' }] })

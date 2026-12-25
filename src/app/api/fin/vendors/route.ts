@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -205,6 +206,8 @@ function updateData(body: Record<string, any>) {
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+  const denied = await requireFinPermission(pdb, request, 'AP_VIEW', 'AP')
+  if (denied) return denied
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
     if (id) {
