@@ -12,7 +12,7 @@
     "postinstall": "prisma generate && prisma generate --schema=prisma/superadmin.prisma",
     "db:push": "prisma db push",
     "db:generate": "prisma generate && prisma generate --schema=prisma/superadmin.prisma",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "node scripts/push-schema-all-tenants.mjs",
     "db:reset": "prisma migrate reset",
     "db:backup": "node scripts/backup-erp-db.mjs",
     "db:seed": "tsx prisma/seed-superadmin-only.ts",
