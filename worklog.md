@@ -2474,3 +2474,26 @@ Still open (unchanged from Task 52):
 - Item 5 (new HO petty cash format): waiting on the client's file.
 - The client's real TSPL/LIPL full names and the four login emails.
 - Server rollout.
+---
+Task ID: 54
+Agent: Main Agent
+Task: HO petty cash masters from the client's letter — sites, categories, account types (2026-12-25)
+
+Work Log:
+- Account types (27 names): nothing to do. HO_ACCOUNT_TYPES (src/lib/ho-petty-cash.ts) already carries all 27 exactly as the client writes them, including FOOD & SNACKES, Personal and BALANCE. The dropdown reads that constant, and headId() (src/lib/cash-book.ts) creates the FinCashHead row the first time an entry uses a name, which is why erp_mockdemo held only 11 HO heads.
+- Sites and Categories are ONE master: the HO form feeds both dropdowns from Master Setup > Sites (/api/fin/sites), and an entry stores categorySiteId + locationSiteId, both FK to FinSite. The union of the two lists is 15 names.
+- Created 11 missing names in erp_mockdemo: FRP, ABF, OFFICE, HILTI, ATMASTCO, GUEST HOUSE, VR MOVERS, ADITYA ALUMINIUM LAPANGA, VEDANTA, UNITED, MACON. Site codes are the name with spaces hyphenated (GUEST-HOUSE, VR-MOVERS, ADITYA-ALUMINIUM-LAPANGA); customerId left null, as on TSPL/GAP/LIPL/WORKSHOP. Inserted directly: POST /api/fin/sites requires a customer, and these are ledger tags (HILTI, VEDANTA, UNITED, MACON are vendors), not projects.
+- Two names collided with existing rows; the user chose: SITE-004 "BALCO Smelter Korba" renamed to "BALCO" (keeps its cash book, 58 entries and HO tags), and a separate "HO" row added for the Category, leaving SITE-003 alone.
+- Then, on the user's instruction, SITE-003 "HO Mumbai" renamed to "JHARSUGUDA". Cash book names followed both renames: "BALCO Cash" and "JHARSUGUDA Cash". Nothing keys off a cash book's name (fin-ho-petty-cash matches books on hoSite/siteName/siteCode), so this is display only.
+- Added scripts/seed-ho-tags.ts so the masters are reproducible on a fresh DB and on the server: dry-run by default, --apply to save, adds only missing names and reports a name already present under another code.
+- Backup before any write: backups/erp_mockdemo-2026-12-25_before-masters.dump.
+
+Verification:
+- tsc --noEmit: 0 errors.
+- GET /api/fin/sites as admin: 21 active names; none of the letter's 10 sites or 9 categories missing.
+- GET /api/fin/ho-petty-cash: all 75 entries intact after the renames, tags resolving to the new names (BALCO where BALCO Smelter Korba stood).
+- seed-ho-tags.ts dry run: "Every name from the letter is already in Master Setup."
+
+Open / noted:
+- The HO screen's Site and Category FILTERS list only values that already appear in entries, so a brand-new name (OFFICE) shows in the entry form's dropdown but not in the filter until an entry uses it. Confirm with the client whether the filters should list the whole master instead.
+- HR's Branch master still has "HO Mumbai" (Branch id 9) and "Head Office Mumbai" (id 1); left alone because HR is live on the server.
