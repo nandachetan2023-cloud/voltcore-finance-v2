@@ -48,8 +48,13 @@ const inr = (n: number) => '₹' + (n ?? 0).toLocaleString('en-IN', { maximumFra
 const day = (v: string) => String(v).slice(0, 10);
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const signed = (e: Entry) => e.credit - e.debit;
+// Category/Site have no safe default: they must be an actual Master Setup
+// site (siteTag() in cash-book.ts), and literal 'HO'/'OFFICE' aren't
+// guaranteed to exist as a site's code or name (e.g. head office is often
+// named "HO Mumbai", siteCode SITE-003, not literally "HO"). Leave blank so
+// the user picks from the real list instead of hitting a guaranteed error.
 const blankForm = (): FormState => ({
-  date: todayStr(), type: DEBIT, category: 'HO', site: 'OFFICE', accountType: '', mode: 'CASH',
+  date: todayStr(), type: DEBIT, category: '', site: '', accountType: '', mode: 'CASH',
   description: '', amount: '', jobCode: '', referenceNo: '', remarks: '',
 });
 

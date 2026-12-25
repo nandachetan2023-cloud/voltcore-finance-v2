@@ -4,6 +4,7 @@ import { notifyFinance, deriveFinYear, FIN_TEAM, inr } from '@/lib/notification-
 import { nextSeriesCode, withCodeRetry, isBlank } from '@/lib/auto-number'
 import { checkPo, checkPoValues, poDependents, vendorIdForName, denyUnlessAdmin, approvedTaxCode } from '@/lib/po-rules'
 import { poBreakdown, round2 } from '@/lib/po-match'
+import { getAssignedSiteScope, isTenantAdmin } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,17 @@ const lineData = (i: any, taxPercent: number) => ({
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+
+    // Site-scoped users only get their own sites' POs (same rule as /api/fin/jobs
+    // and /api/fin/sites); all-sites and non-finance accounts are unaffected.
+    let where: any = {}
+    if (!isTenantAdmin(request)) {
+      const scope = await getAssignedSiteScope(pdb, request.cookies.get('erp_user_email')?.value || '')
+      if (scope.scoped) where = { site: { siteCode: { in: scope.siteCodes } } }
+    }
+
     const records = await pdb.finPurchaseOrder.findMany({
+      where,
       orderBy: { date: 'desc' },
       include: {
         site: { include: { customer: { select: { id: true, name: true } } } },
