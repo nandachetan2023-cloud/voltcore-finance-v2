@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { db, getDbForRequest } from '@/lib/db'
+import { getDbForRequest } from '@/lib/db'
 import { hasPermission, isTenantAdmin } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
@@ -13,10 +13,13 @@ const ITEM_READERS = ['INVENTORY_VIEW', 'PURCHASE_VIEW', 'AR_VIEW'] as const
 
 export async function GET(request: NextRequest) {
   try {
+    // Reads the tenant database the request's cookie selects; this used the
+    // global `db` client (DATABASE_URL), so the item list came back empty.
+    const db = getDbForRequest(request)
+
     if (!isTenantAdmin(request)) {
       const email = (request.cookies.get('erp_user_email')?.value || '').trim()
-      const pdb = getDbForRequest(request)
-      const held = await Promise.all(ITEM_READERS.map((code) => hasPermission(pdb, email, code)))
+      const held = await Promise.all(ITEM_READERS.map((code) => hasPermission(db, email, code)))
       if (!held.some((h) => h.allowed)) {
         return NextResponse.json(
           { success: false, error: `Requires one of ${ITEM_READERS.join(', ')}` },

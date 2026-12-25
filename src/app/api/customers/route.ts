@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { db, getDbForRequest } from '@/lib/db'
+import { getDbForRequest } from '@/lib/db'
 import { requireFinPermission } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
+// Reads the tenant database the request's cookie selects. This used the
+// global `db` client (DATABASE_URL) instead, so every one of these handlers
+// queried voltcore_erp while the tenant's data lives elsewhere - the lists
+// came back empty and the writes would have hit the wrong database.
+
 export async function GET(request: NextRequest) {
   try {
-    const denied = await requireFinPermission(getDbForRequest(request), request, 'AR_VIEW', 'AR')
+    const db = getDbForRequest(request)
+    const denied = await requireFinPermission(db, request, 'AR_VIEW', 'AR')
     if (denied) return denied
 
     const records = await db.customer.findMany({ orderBy: { name: 'asc' } })
@@ -19,7 +25,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const denied = await requireFinPermission(getDbForRequest(request), request, 'AR_CREATE', 'AR')
+    const db = getDbForRequest(request)
+    const denied = await requireFinPermission(db, request, 'AR_CREATE', 'AR')
     if (denied) return denied
 
     const body = await request.json()
