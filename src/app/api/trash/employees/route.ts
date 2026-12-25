@@ -34,20 +34,32 @@ export async function GET(request: NextRequest) {
     const denied = denyWithoutModule(request, 'trash')
     if (denied) return denied
 
+    // Only what the Recycle Bin renders - a name, the code and department it
+    // shows as the row's detail, and the date it sorts by. This used to spread
+    // the whole employee row, so a bin listing carried salary, bank, ID-proof
+    // and address columns that nothing on the screen reads.
     const deletedEmployees = await db.employee.findMany({
       where: { isDeleted: true },
       orderBy: { updatedAt: 'desc' },
-      include: {
-        Department: { select: { id: true, name: true, code: true } },
-        Designation: { select: { id: true, name: true } },
+      select: {
+        id: true,
+        employeeCode: true,
+        email: true,
+        firstName: true,
+        middleName: true,
+        lastName: true,
+        updatedAt: true,
+        Department: { select: { name: true } },
       },
     });
 
-    const data = deletedEmployees.map((e: any) => ({
-      ...e,
+    const data = deletedEmployees.map((e) => ({
+      id: e.id,
       name: fullName(e),
       email: stripDeletedSuffix(e.email),
       employeeCode: stripDeletedSuffix(e.employeeCode),
+      updatedAt: e.updatedAt,
+      Department: e.Department,
     }));
 
     return NextResponse.json({ success: true, data });
@@ -107,7 +119,17 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    return NextResponse.json({ success: true, data: { ...restored, name: fullName(restored) } });
+    // The screen only reads success here, so the restored row is reported by
+    // identity alone rather than echoed in full.
+    return NextResponse.json({
+      success: true,
+      data: {
+        id: restored.id,
+        name: fullName(restored),
+        email: restored.email,
+        employeeCode: restored.employeeCode,
+      },
+    });
   } catch (error) {
     console.error('Error restoring employee:', error);
     return NextResponse.json(
