@@ -124,7 +124,10 @@ const USERS = [
         'self-service',
       ].join(','),
     },
-    employee: { code: 'SI001', firstName: 'Manoj', lastName: 'Yadav', designation: 'Store Incharge', department: { name: 'Stores', code: 'STOR' }, homeSite: 'SITE-004', gender: 'Male', phone: '9000000102' },
+    // Not "SI001": scripts/seed-site-petty-cash-users.ts already uses "SI" + site
+    // number (SITE-001 -> SI001) for its own per-site incharge logins, so that
+    // code is taken regardless of which site it's for.
+    employee: { code: 'STI004', firstName: 'Manoj', lastName: 'Yadav', designation: 'Store Incharge', department: { name: 'Stores', code: 'STOR' }, homeSite: 'SITE-004', gender: 'Male', phone: '9000000102' },
   },
   {
     // Named for its site, like the SITE_CASH_<SITE> logins: a Site Incharge
