@@ -76,19 +76,24 @@ export default function FinClients() {
   const toggleRow = (id: number) => setSelected(s => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const toggleAllOnPage = () => setSelected(s => { const next = new Set(s); pageIds.forEach(id => allPageSelected ? next.delete(id) : next.add(id)); return next; });
 
-  const generateMockParties = (): Party[] => [
-    { id: 1, code: 'V001', name: 'Tata Steel Limited', shortName: 'Tata Steel', partyType: 'Customer', gstin: '21AAAAA0000A1Z5', pan: 'AAAAA0000A', address: 'Jamshedpur, Jharkhand', state: 'Jharkhand', stateCode: '20', contact: '9876543210', udyam: 'UDYAM-JH-01-0001234', tdsSection: '194C', tdsRate: 2, gstTreatment: 'Registered', taxType: 'Auto', paymentTerms: 'Net 30', isActive: true },
-    { id: 2, code: 'V002', name: 'Larsen & Toubro Ltd', shortName: 'L&T', partyType: 'Customer', gstin: '27BBBBB1111B1Z3', pan: 'BBBBB1111B', address: 'Mumbai, Maharashtra', state: 'Maharashtra', stateCode: '27', contact: '9876543211', udyam: 'UDYAM-MH-01-0005678', tdsSection: '194C', tdsRate: 2, gstTreatment: 'Registered', taxType: 'Auto', paymentTerms: 'Net 45', isActive: true },
-    { id: 3, code: 'V003', name: 'NTPC Limited', shortName: 'NTPC', partyType: 'Customer', gstin: '07CCCCC2222C1Z1', pan: 'CCCCC2222C', address: 'New Delhi', state: 'Delhi', stateCode: '07', contact: '9876543212', udyam: null, tdsSection: '194I', tdsRate: 10, gstTreatment: 'Registered', taxType: 'Auto', paymentTerms: 'Net 30', isActive: true },
-    { id: 4, code: 'C001', name: 'BALCO Industries', shortName: 'BALCO', partyType: 'Customer', gstin: '22DDDDD3333D1Z9', pan: 'DDDDD3333D', address: 'Korba, Chhattisgarh', state: 'Chhattisgarh', stateCode: '22', contact: '9876543213', udyam: null, tdsSection: '194C', tdsRate: 2, gstTreatment: 'Registered', taxType: 'Auto', paymentTerms: 'Net 60', isActive: true },
-    { id: 5, code: 'C002', name: 'Coal India Limited', shortName: 'CIL', partyType: 'Customer', gstin: '19EEEEE4444E1Z7', pan: 'EEEEE4444E', address: 'Kolkata, West Bengal', state: 'West Bengal', stateCode: '19', contact: '9876543214', udyam: null, tdsSection: '194C', tdsRate: 2, gstTreatment: 'Registered', taxType: 'Auto', paymentTerms: 'Net 60', isActive: true },
-    { id: 6, code: 'V004', name: 'Hindalco Industries', shortName: 'Hindalco', partyType: 'Vendor', gstin: '09FFFFF5555F1Z5', pan: 'FFFFF5555F', address: 'Noida, Uttar Pradesh', state: 'Uttar Pradesh', stateCode: '09', contact: '9876543215', udyam: 'UDYAM-UP-01-0009012', tdsSection: '194C', tdsRate: 2, gstTreatment: 'Registered', taxType: 'Auto', paymentTerms: 'Net 45', isActive: true },
-    { id: 7, code: 'V005', name: 'Vedanta Limited', shortName: 'Vedanta', partyType: 'Vendor', gstin: '23GGGGG6666G1Z3', pan: 'GGGGG6666G', address: 'Raipur, Chhattisgarh', state: 'Chhattisgarh', stateCode: '23', contact: '9876543216', udyam: null, tdsSection: '194C', tdsRate: 1, gstTreatment: 'Registered', taxType: 'Auto', paymentTerms: 'Net 30', isActive: true },
-    { id: 8, code: 'S001', name: 'Ramesh Transport Services', shortName: 'Ramesh Trans', partyType: 'Vendor', gstin: '24HHHHH7777H1Z1', pan: 'HHHHH7777H', address: 'Raipur, Chhattisgarh', state: 'Chhattisgarh', stateCode: '22', contact: '9876543217', udyam: 'UDYAM-CT-01-0003456', tdsSection: '194C', tdsRate: 1, gstTreatment: 'Registered', taxType: 'Auto', paymentTerms: 'Net 15', isActive: true },
-    { id: 9, code: 'E001', name: 'Sunil Verma (Employee Advance)', shortName: 'Sunil Verma', partyType: 'Employee', gstin: null, pan: 'IIIII8888I', address: 'Mumbai, Maharashtra', state: 'Maharashtra', stateCode: '27', contact: '9876543218', udyam: null, tdsSection: '192', tdsRate: 10, gstTreatment: 'Unregistered', taxType: 'Auto', paymentTerms: 'Immediate', isActive: true },
-    { id: 10, code: 'H001', name: 'M/s Kumar & Associates', shortName: 'Kumar Assoc', partyType: 'Advance Holder', gstin: null, pan: 'JJJJJ9999J', address: 'Patna, Bihar', state: 'Bihar', stateCode: '10', contact: '9876543219', udyam: null, tdsSection: '194C', tdsRate: 2, gstTreatment: 'Unregistered', taxType: 'Auto', paymentTerms: 'Advance', isActive: true },
-  ];
-  const fetch_ = useCallback(async () => { try { setLoading(true); const r = await fetch('/api/fin/parties'); const j = await r.json(); if (j.success && j.data?.length > 0) setRecords(j.data); else { setRecords(generateMockParties()); toast.info('Sample data — no server records found'); } } catch { setRecords(generateMockParties()); toast.info('Sample data — API unavailable'); } finally { setLoading(false); } }, []);
+  // Show the parties the server actually has. This used to substitute ten
+  // invented ones (Tata Steel, L&T, NTPC, ...) whenever the list came back
+  // empty or the request failed, which made an empty or unreachable master
+  // look fully populated with customers and vendors nobody had entered.
+  const fetch_ = useCallback(async () => {
+    try {
+      setLoading(true);
+      const r = await fetch('/api/fin/parties');
+      const j = await r.json();
+      if (!j.success) throw new Error(j.error || 'Could not load parties');
+      setRecords(j.data || []);
+    } catch (e: any) {
+      setRecords([]);
+      toast.error(e?.message || 'Could not load parties — check the connection and try again');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
   useEffect(() => { fetch_(); }, [fetch_]);
 
   const openEdit = (r: Party) => { setEditTarget(r); setForm({ code: r.code || '', name: r.name, shortName: r.shortName || '', partyType: r.partyType || 'Customer', gstin: r.gstin || '', pan: r.pan || '', address: r.address || '', state: r.state || '', stateCode: r.stateCode || '', contact: r.contact || '', udyam: r.udyam || '', tdsSection: r.tdsSection || '', tdsRate: r.tdsRate || 0, gstTreatment: r.gstTreatment || 'Unregistered', taxType: r.taxType || 'Auto', paymentTerms: r.paymentTerms || '' }); setFormOpen(true); };

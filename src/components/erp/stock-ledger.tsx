@@ -23,26 +23,6 @@ const LEDGER_COLUMNS: ExportColumn<LedgerRow>[] = [
   { header: 'Rate', accessor: 'rate' },
 ];
 
-function generateMock(): LedgerRow[] {
-  const items = [
-    { code: 'ITM-001', name: '33kV XLPE Cable', unit: 'Mtr', ref: 'GRN' },
-    { code: 'ITM-002', name: 'Structural Steel ISMB 300', unit: 'MT', ref: 'GRN' },
-    { code: 'ITM-003', name: 'OPC 53 Grade Cement', unit: 'MT', ref: 'GRN' },
-    { code: 'ITM-004', name: 'Power Transformer 50 MVA', unit: 'Nos', ref: 'GRN' },
-  ];
-  const rows: LedgerRow[] = [];
-  let id = 1;
-  for (const it of items) {
-    let bal = 0;
-    for (let d = 20; d >= 0; d -= 5) {
-      const isIn = d % 10 === 0;
-      const qty = isIn ? Math.round(40 + Math.random() * 80) : Math.round(15 + Math.random() * 40);
-      bal = isIn ? bal + qty : bal - qty;
-      rows.push({ id: id++, entryNo: `SL-${String(id).padStart(3, '0')}`, postingDate: new Date(Date.now() - d * 86400000).toISOString().split('T')[0], itemCode: it.code, itemName: it.name, unit: it.unit, qtyIn: isIn ? qty : 0, qtyOut: isIn ? 0 : qty, balanceQty: bal, rate: it.code === 'ITM-003' ? 6250 : it.code === 'ITM-002' ? 72500 : it.code === 'ITM-004' ? 4200000 : 4850, valueIn: isIn ? qty * 0 : 0, valueOut: isIn ? 0 : 0, referenceType: isIn ? 'Stock Receipt' : 'Material Issue', referenceNo: it.ref, jobCode: isIn ? null : 'JOB-2026-00' + d, siteCode: 'BALCO', remarks: null });
-    }
-  }
-  return rows;
-}
 
 export default function StockLedger() {
   const [rows, setRows] = useState<LedgerRow[]>([]);
@@ -50,14 +30,19 @@ export default function StockLedger() {
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Show what the server actually has. This used to fall back to a generated ledger for four invented items
+  // whenever the list came back empty or the request failed, so an empty
+  // module and an unreachable one both looked like real activity.
   const fetchData = async () => {
     setLoading(true);
     try {
       const j = await fetch('/api/fin/stock-ledger').then(r => r.json());
-      if (j.success && j.data?.length) { setRows(j.data); }
-      else { setRows(generateMock()); toast.info('Sample data shown'); }
-    } catch { setRows(generateMock()); toast.info('Sample data shown'); }
-    finally { setLoading(false); }
+      if (!j.success) throw new Error(j.error || 'Could not load the stock ledger');
+      setRows(j.data || []);
+    } catch (e: any) {
+      setRows([]);
+      toast.error(e?.message || 'Could not load the stock ledger — check the connection and try again');
+    } finally { setLoading(false); }
   };
   useEffect(() => { fetchData(); }, []);
 

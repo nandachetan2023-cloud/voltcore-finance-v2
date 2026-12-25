@@ -90,20 +90,6 @@ const SC_IMPORT_FIELDS: ImportField[] = [
 ];
 const SC_SAMPLE_ROW = { subcontractNo: 'SUB-2026-001', vendor: 'KEC International', project: 'Godda Unit 5', scopeSummary: 'Electrical works', value: 5000000, startDate: '2026-02-01', endDate: '2026-08-31', percentComplete: 25, retentionPercent: 10, status: 'Active', notes: '' };
 
-function generateMockSubcontracts(): Subcontract[] {
-  const now = new Date(); const d = (off: number) => new Date(now.getTime() + off * 86400000).toISOString().split('T')[0];
-  const ms = (id: number, desc: string, pct: number, dueOff: number, status: Milestone['status']): Milestone => ({ id, description: desc, scheduledAmount: 0, percentOfTotal: pct, dueDate: d(dueOff), amountPaid: status === 'Paid' ? 1000000 : 0, percentComplete: status === 'Paid' ? 100 : status === 'Overdue' ? 80 : 0, balance: status === 'Paid' ? 0 : 1000000, status });
-  const pc = (id: number, no: string, dateOff: number, claimed: number, certified: number, paid: number, status: ProgressClaim['status']): ProgressClaim => ({ id, claimNo: no, date: d(dateOff), amountClaimed: claimed, certifiedAmount: certified, amountPaid: paid, balance: claimed - paid, status });
-  return [
-    { id:1, subcontractNo:'SC-2026-001', vendor:'Singh Civil Contractors', project:'BALCO', scopeSummary:'Site levelling, foundations & civil works for switchyard', value:185000000, startDate:d(-120), endDate:d(60), percentComplete:65, status:'Active', retentionPercent:5, notes:'', milestones:[ms(1,'Mobilisation',10,-150,'Paid'),ms(2,'Foundation Complete',30,-60,'Paid'),ms(3,'Structural Steel Erection',35,15,'Pending'),ms(4,'Finishing & Handover',25,60,'Pending')], retentionReleases:[], progressClaims:[pc(1,'PC-001',-90,25000000,24000000,24000000,'Paid'),pc(2,'PC-002',-30,35000000,34000000,30000000,'Paid')] },
-    { id:2, subcontractNo:'SC-2026-002', vendor:'Pioneer Fabricators', project:'NTPC', scopeSummary:'Fabrication & erection of structural steel for turbine building', value:320000000, startDate:d(-90), endDate:d(90), percentComplete:40, status:'Active', retentionPercent:5, notes:'', milestones:[ms(5,'Mobilisation & Shop Drawings',10,-120,'Paid'),ms(6,'Steel Fabrication 50%',25,-45,'Paid'),ms(7,'Steel Fabrication 100%',25,30,'Pending'),ms(8,'Erection & Bolting',40,90,'Pending')], retentionReleases:[], progressClaims:[pc(3,'PC-003',-60,50000000,48000000,48000000,'Paid')] },
-    { id:3, subcontractNo:'SC-2026-003', vendor:'MinMet Engineering', project:'Coal India', scopeSummary:'Crusher house & conveyor structure mechanical works', value:95000000, startDate:d(-60), endDate:d(-5), percentComplete:100, status:'Completed', retentionPercent:5, notes:'Completed on schedule. Final inspection pending.', milestones:[ms(9,'Design & Engineering',10,-90,'Paid'),ms(10,'Equipment Supply',40,-40,'Paid'),ms(11,'Installation & Commissioning',50,-5,'Paid')], retentionReleases:[{ id:1, date:d(-10), amountReleased:4750000, status:'Pending', condition:'Defect liability period - 6 months' }], progressClaims:[pc(4,'PC-004',-70,15000000,15000000,15000000,'Paid'),pc(5,'PC-005',-30,25000000,25000000,25000000,'Paid')] },
-    { id:4, subcontractNo:'SC-2026-004', vendor:'GreenTech Electricals', project:'Hindalco', scopeSummary:'HT cable laying & termination for smelter expansion', value:78000000, startDate:d(-45), endDate:d(45), percentComplete:25, status:'Active', retentionPercent:5, notes:'', milestones:[ms(12,'Material Delivery',20,-60,'Paid'),ms(13,'Cable Tray Installation',30,0,'Pending'),ms(14,'Cable Laying',35,30,'Pending'),ms(15,'Termination & Testing',15,45,'Pending')], retentionReleases:[], progressClaims:[pc(6,'PC-006',-20,12000000,10000000,8000000,'Paid')] },
-    { id:5, subcontractNo:'SC-2026-005', vendor:'Rapid Logistics', project:'BALCO', scopeSummary:'Logistics & material handling for CPP project', value:45000000, startDate:d(-90), endDate:d(-15), percentComplete:100, status:'Completed', retentionPercent:3, notes:'All deliveries completed.', milestones:[ms(16,'Mobilisation',15,-120,'Paid'),ms(17,'Phase I Deliveries',40,-60,'Paid'),ms(18,'Phase II Deliveries',45,-15,'Paid')], retentionReleases:[{ id:2, date:d(-5), amountReleased:1350000, status:'Pending', condition:'Proof of delivery docs verification' }], progressClaims:[pc(7,'PC-007',-80,8000000,8000000,8000000,'Paid'),pc(8,'PC-008',-40,12000000,12000000,12000000,'Paid'),pc(9,'PC-009',-15,10000000,10000000,10000000,'Paid')] },
-    { id:6, subcontractNo:'SC-2026-006', vendor:'Singh Civil Contractors', project:'JSW', scopeSummary:'Blast furnace area civil & structural works', value:210000000, startDate:d(-30), endDate:d(150), percentComplete:15, status:'Active', retentionPercent:5, notes:'Just commenced excavation.', milestones:[ms(19,'Site Mobilisation',5,-45,'Paid'),ms(20,'Excavation & Piling',25,15,'Pending'),ms(21,'Concrete Foundations',40,75,'Pending'),ms(22,'Superstructure',30,150,'Pending')], retentionReleases:[], progressClaims:[] },
-    { id:7, subcontractNo:'SC-2026-007', vendor:'Pioneer Fabricators', project:'NTPC', scopeSummary:'Cooling tower pipe fabrication & installation', value:135000000, startDate:d(-15), endDate:d(45), percentComplete:85, status:'Active', retentionPercent:5, notes:'On track for early completion.', milestones:[ms(23,'Pipe Procurement',20,-45,'Paid'),ms(24,'Fabrication 50%',30,-15,'Paid'),ms(25,'Fabrication Complete',25,15,'Paid'),ms(26,'Site Installation',25,45,'Pending')], retentionReleases:[], progressClaims:[pc(10,'PC-010',-40,25000000,25000000,25000000,'Paid'),pc(11,'PC-011',-10,30000000,28000000,20000000,'Certified')] },
-  ];
-}
 
 const PROJECTS = ['BALCO', 'NTPC', 'Hindalco', 'Coal India'];
 const STATUSES: Subcontract['status'][] = ['Active', 'Completed', 'On Hold', 'Terminated'];
@@ -177,6 +163,9 @@ export default function ProcurementSubcontracts() {
     [optionsWith, records],
   );
 
+  // Show the subcontracts the server actually has. Every branch here used to
+  // fall back to invented ones, so an empty list, a failed request and a real
+  // list were indistinguishable on screen.
   useEffect(() => {
     fetch('/api/procurement/subcontracts')
       .then(res => {
@@ -184,21 +173,12 @@ export default function ProcurementSubcontracts() {
         return res.json();
       })
       .then(json => {
-        if (json.success) {
-          if (json.data && json.data.length > 0) {
-            setRecords(json.data);
-          } else {
-            setRecords(generateMockSubcontracts());
-            toast.info('Showing sample data — API unavailable');
-          }
-        } else {
-          setRecords(generateMockSubcontracts());
-          toast.info('Showing sample data — API unavailable');
-        }
+        if (!json.success) throw new Error(json.error || 'Could not load subcontracts');
+        setRecords(json.data || []);
       })
       .catch(err => {
-        setRecords(generateMockSubcontracts());
-        toast.info('Showing sample data — API unavailable');
+        setRecords([]);
+        toast.error(err?.message || 'Could not load subcontracts — check the connection and try again');
       })
       .finally(() => {
         setLoading(false);

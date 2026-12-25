@@ -21,13 +21,6 @@ const ISSUE_COLUMNS: ExportColumn<Issue>[] = [
   { header: 'Status', accessor: 'status' },
 ];
 
-function generateMock(): Issue[] {
-  return [
-    { id: 1, issueNo: 'MI-2026-001', issueDate: new Date(Date.now() - 86400000 * 6).toISOString().split('T')[0], jobCode: 'JOB-2026-001', jobName: 'Boiler Erection Phase 1', itemCode: 'CBL-33KV-400', itemName: '33kV XLPE Cable 3Cx400sqmm', description: '33kV XLPE Cable 3Cx400sqmm', qty: 850, unit: 'Mtr', rate: 4850, amount: 4122500, wipAccount: '1501', siteCode: 'BALCO', status: 'Posted', remarks: null },
-    { id: 2, issueNo: 'MI-2026-002', issueDate: new Date(Date.now() - 86400000 * 4).toISOString().split('T')[0], jobCode: 'JOB-2026-003', jobName: 'TG Deck Civil', itemCode: 'STL-ISMB-300', itemName: 'Structural Steel ISMB 300', description: 'Structural Steel ISMB 300', qty: 42, unit: 'MT', rate: 72500, amount: 3045000, wipAccount: '1502', siteCode: 'NTPC', status: 'Posted', remarks: null },
-    { id: 3, issueNo: 'MI-2026-003', issueDate: new Date(Date.now() - 86400000 * 2).toISOString().split('T')[0], jobCode: 'JOB-2026-004', jobName: 'Cement Works', itemCode: 'CEM-OPC-53', itemName: 'OPC 53 Cement bulk', description: 'OPC 53 Cement bulk', qty: 1200, unit: 'MT', rate: 6250, amount: 7500000, wipAccount: '1503', siteCode: 'BALCO', status: 'Draft', remarks: 'Pending cost approval' },
-  ];
-}
 
 export default function MaterialIssueWip() {
   const [rows, setRows] = useState<Issue[]>([]);
@@ -35,14 +28,19 @@ export default function MaterialIssueWip() {
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Show what the server actually has. This used to fall back to three invented issues (33kV cable, ISMB 300, OPC 53 cement)
+  // whenever the list came back empty or the request failed, so an empty
+  // module and an unreachable one both looked like real activity.
   const fetchData = async () => {
     setLoading(true);
     try {
       const j = await fetch('/api/fin/material-issues').then(r => r.json());
-      if (j.success && j.data?.length) setRows(j.data);
-      else { setRows(generateMock()); toast.info('Sample data shown'); }
-    } catch { setRows(generateMock()); toast.info('Sample data shown'); }
-    finally { setLoading(false); }
+      if (!j.success) throw new Error(j.error || 'Could not load material issues');
+      setRows(j.data || []);
+    } catch (e: any) {
+      setRows([]);
+      toast.error(e?.message || 'Could not load material issues — check the connection and try again');
+    } finally { setLoading(false); }
   };
   useEffect(() => { fetchData(); }, []);
 

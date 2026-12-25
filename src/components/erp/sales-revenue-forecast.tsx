@@ -10,18 +10,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-function generateMockRevenueData(): any[] {
-  return [
-    { id:1, projectName:'Barh STPP Switchyard Package', clientName:'NTPC Limited', sector:'power', stage:'value-proposition', value:450000000, probability:65, expectedClose:'2026-08-15' },
-    { id:2, projectName:'Jharia Mine Electrical Infrastructure', clientName:'Coal India Ltd', sector:'mining', stage:'price-quote', value:285000000, probability:55, expectedClose:'2026-07-30' },
-    { id:3, projectName:'Mahan Smelter Electrical BOP', clientName:'Hindalco Industries', sector:'industrial', stage:'qualification', value:620000000, probability:40, expectedClose:'2026-10-20' },
-    { id:4, projectName:'BALCO CPP Electrical Works', clientName:'BALCO (Vedanta)', sector:'power', stage:'closed', value:390000000, probability:100, expectedClose:'2026-06-01' },
-    { id:5, projectName:'Vijayanagar Cabling Phase III', clientName:'JSW Steel Ltd', sector:'industrial', stage:'identification', value:175000000, probability:25, expectedClose:'2026-12-15' },
-    { id:6, projectName:'Neyveli Lignite Handling E&I', clientName:'NLC India Ltd', sector:'mining', stage:'value-proposition', value:510000000, probability:45, expectedClose:'2026-11-30' },
-    { id:7, projectName:'Mundra FGD Electrical Package', clientName:'Tata Power', sector:'power', stage:'closed', value:340000000, probability:0, expectedClose:'2026-04-30' },
-    { id:8, projectName:'Coal India Washery E&I', clientName:'Coal India Ltd', sector:'mining', stage:'qualification', value:220000000, probability:35, expectedClose:'2026-09-10' },
-  ];
-}
 
 const TOOLTIP_STYLE = {
   contentStyle: { background: '#1a2030', border: '1px solid #252e3a', borderRadius: '8px', fontSize: '11px', color: '#e2e8f0' },
@@ -77,16 +65,15 @@ export default function SalesRevenueForecast() {
   const [filterStage, setFilterStage] = useState<string>('');
   const pageSize = 10;
 
+  // The opportunities the server actually has. Every branch here used to fall
+  // back to an invented pipeline, so an empty forecast and a failed request
+  // both rendered as real deals with real values.
   useEffect(() => {
     fetch('/api/sales/opportunities')
       .then(res => res.json())
       .then(json => {
-        let data = json.data || [];
-        if (!json.success || data.length === 0) {
-          data = generateMockRevenueData();
-          toast.info('Showing sample data — API unavailable');
-        }
-        const mapped: Opportunity[] = (data).map((r: any, i: number) => ({
+        if (!json.success) throw new Error(json.error || 'Could not load opportunities');
+        const mapped: Opportunity[] = (json.data || []).map((r: any, i: number) => ({
           id: r.id ?? i + 1,
           name: r.projectName,
           client: r.clientName,
@@ -102,21 +89,9 @@ export default function SalesRevenueForecast() {
       })
       .catch(err => {
         console.error('Failed to fetch opportunities:', err);
-        const data = generateMockRevenueData();
-        const mapped: Opportunity[] = data.map((r: any, i: number) => ({
-          id: r.id ?? i + 1,
-          name: r.projectName,
-          client: r.clientName,
-          sector: r.sector,
-          stage: r.stage,
-          value: r.value,
-          probability: r.probability,
-          expectedClose: new Date(r.expectedClose),
-          weightedValue: Math.round(r.value * r.probability / 100),
-        }));
-        setOpportunities(mapped);
+        setOpportunities([]);
         setLoading(false);
-        toast.info('Showing sample data — API unavailable');
+        toast.error(err?.message || 'Could not load opportunities — check the connection and try again');
       });
   }, []);
 

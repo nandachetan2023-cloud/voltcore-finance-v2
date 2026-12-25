@@ -47,17 +47,6 @@ const SITE_IMPORT_FIELDS: ImportField[] = [
 ];
 const SITE_SAMPLE_ROW = { siteCode: 'NTPC-UP-01', name: 'NTPC Rihand Dam Project', customerName: 'Example Customer', startDate: '2026-01-01', endDate: '2026-12-31', location: 'Rihand Nagar', state: 'Uttar Pradesh', contactPerson: 'Rajesh Kumar', contactPhone: '+91-9876543210', contactEmail: 'rajesh@ntpc.in', budget: 4500000, status: 'Active' };
 
-function generateMockSites(): Site[] {
-  return [
-    { id: 1, siteCode: 'NTPC-UP-01', name: 'NTPC Rihand Dam Project', location: 'Rihand Nagar', state: 'Uttar Pradesh', contactPerson: 'Rajesh Kumar', contactPhone: '+91-9876543210', contactEmail: 'rajesh@ntpc.in', budget: 45000000, customerId: null, startDate: null, endDate: null, customer: null, status: 'Active' },
-    { id: 2, siteCode: 'BALCO-CG-02', name: 'BALCO Aluminium Smelter', location: 'Korba', state: 'Chhattisgarh', contactPerson: 'Ankit Verma', contactPhone: '+91-9876543211', contactEmail: 'ankit@balco.in', budget: 32000000, customerId: null, startDate: null, endDate: null, customer: null, status: 'Active' },
-    { id: 3, siteCode: 'CIL-JH-03', name: 'Coal India Eastern Coalfield', location: 'Dhanbad', state: 'Jharkhand', contactPerson: 'Suresh Mahto', contactPhone: '+91-9876543212', contactEmail: 'suresh@coalindia.in', budget: 28000000, customerId: null, startDate: null, endDate: null, customer: null, status: 'Active' },
-    { id: 4, siteCode: 'VED-OD-04', name: 'Vedanta Jharsuguda Smelter', location: 'Jharsuguda', state: 'Odisha', contactPerson: 'Prakash Sahu', contactPhone: '+91-9876543213', contactEmail: 'prakash@vedanta.in', budget: 51000000, customerId: null, startDate: null, endDate: null, customer: null, status: 'Active' },
-    { id: 5, siteCode: 'HIN-MP-05', name: 'Hindalco Mahan Aluminium', location: 'Singrauli', state: 'Madhya Pradesh', contactPerson: 'Deepak Mishra', contactPhone: '+91-9876543214', contactEmail: 'deepak@hindalco.in', budget: 38000000, customerId: null, startDate: null, endDate: null, customer: null, status: 'Active' },
-    { id: 6, siteCode: 'TATA-JH-06', name: 'Tata Steel Bhamapah Project', location: 'Bhamapah', state: 'Jharkhand', contactPerson: 'Amit Singh', contactPhone: '+91-9876543215', contactEmail: 'amit@tata.in', budget: 62000000, customerId: null, startDate: null, endDate: null, customer: null, status: 'Active' },
-    { id: 7, siteCode: 'JSW-KA-07', name: 'JSW Steel Vijayanagar Plant', location: 'Bellary', state: 'Karnataka', contactPerson: 'Manoj Rao', contactPhone: '+91-9876543216', contactEmail: 'manoj@jsw.in', budget: 41000000, customerId: null, startDate: null, endDate: null, customer: null, status: 'Active' },
-  ];
-}
 
 export default function FinSites() {
   const [records, setRecords] = useState<Site[]>([]);
@@ -85,7 +74,26 @@ export default function FinSites() {
     return next;
   });
 
-  const fetch_ = useCallback(async () => { try { setLoading(true); const r = await fetch('/api/fin/sites'); const j = await r.json(); if (j.success && j.data?.length) { setRecords(j.data); } else { setRecords(generateMockSites()); toast.info('Sample data — no server records found'); } } catch { setRecords(generateMockSites()); toast.info('Sample data — API unavailable'); } finally { setLoading(false); } }, []);
+  // Show the sites the server actually has, and nothing else. This used to fall
+  // back to seven invented sites (NTPC Rihand Dam, BALCO Aluminium Smelter, ...)
+  // whenever the list came back empty or the request failed, so a real but empty
+  // Master Setup, a site-scoped user whose filter matched nothing, and a server
+  // error all looked like a stocked site master - and newly created sites looked
+  // missing, because the mock rows stood where they should have been.
+  const fetch_ = useCallback(async () => {
+    try {
+      setLoading(true);
+      const r = await fetch('/api/fin/sites');
+      const j = await r.json();
+      if (!j.success) throw new Error(j.error || 'Could not load sites');
+      setRecords(j.data || []);
+    } catch (e: any) {
+      setRecords([]);
+      toast.error(e?.message || 'Could not load sites — check the connection and try again');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
   useEffect(() => { fetch_(); }, [fetch_]);
   useEffect(() => { fetch('/api/fin/parties').then(r => r.json()).then(j => { if (j.success) setCustomers(j.data.filter((p: any) => p.partyType === 'Customer')); }).catch(() => {}); }, []);
 

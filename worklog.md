@@ -2518,3 +2518,24 @@ Verification:
 Note for next time:
 - The verification suites (verify-sod, verify-transfer) WRITE real petty cash entries into whichever DB they run against, which is how this pollution arose. They were deliberately NOT re-run after the cleanup, because doing so would recreate exactly what was removed. Either point them at a scratch DB or have them delete what they create.
 - The demo entries still carry site names that are in neither of the client's lists (TPP Adani Godda, TPP NTPC Barh, Coal India Rajmahal, JHARSUGUDA), so the client's own categories sit among them in the filters. Retagging the 40 demo rows to the letter's categories is a separate call.
+---
+Task ID: 56
+Agent: Main Agent
+Task: Stop seven screens inventing records when the real list is empty (2026-12-25)
+
+Work Log:
+- The client reported the new sites and categories "not appearing" on screen although /api/fin/sites served all 21. Two causes, both real:
+  1. Databases out of step. Every master was created in erp_mockdemo; voltcore_erp still held the old 7 sites with "HO Mumbai" and "BALCO Smelter Korba" unrenamed. The erp_tenant_db cookie is written at LOGIN, so a browser session started earlier still reads whichever DB it was given. Fixed by running scripts/seed-ho-tags.ts --apply against voltcore_erp (added 14 names) and applying the same two renames there, after a pg_dump. Both databases now carry the letter's masters, so a stale cookie no longer matters.
+  2. Master Setup > Sites was showing FABRICATED data. fin-sites.tsx fell back to seven invented sites (NTPC Rihand Dam, BALCO Aluminium Smelter, Vedanta Jharsuguda, ...) whenever the API returned an empty list OR failed, with only a soft "Sample data" toast. A real but empty master, a site-scoped user whose filter matched nothing, a 403 and a server error all rendered as a stocked site list - and newly created sites looked missing, because the invented rows stood where they should have been.
+- Found the same pattern on six more screens and fixed all seven: fin-sites (7 invented sites), fin-clients (10 invented customers/vendors incl. Tata Steel, L&T, NTPC), purchases (invented POs), procurement-subcontracts, stock-ledger, material-issue-wip, sales-revenue-forecast (an invented pipeline with values).
+- Each now renders exactly what the server returns, empty included, and reports a failure as an error toast instead of silently substituting data. The mock generators are deleted, not just unused: 139 lines removed against 79 added.
+- Of note for the authorization work: purchases.tsx would have turned the new 403 for a user without Purchase access into a screen full of invented purchase orders.
+
+Verification:
+- tsc --noEmit: 0 errors. No "generateMock" or "Sample data" left anywhere in src/components/erp (was 7 files).
+- Fresh login through the app: the erp_tenant_db cookie resolves to erp_mockdemo, and all 10 letter sites and all 9 letter categories come back from /api/fin/sites.
+- App still serves (200 on /).
+- Backups: backups/voltcore_erp-2026-12-25_before-masters.dump, backups/erp_mockdemo-2026-12-25_before-masters.dump.
+
+Action for the user:
+- Log out and log back in. The site list is fetched once when a screen mounts and the DB choice is fixed at login, so an open session keeps showing the old list until then.

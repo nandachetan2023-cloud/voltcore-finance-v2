@@ -67,17 +67,6 @@ function grnBadge(g: string) {
 }
 
 /* ── Mock data fallback ──────────────────────────── */
-function generateMockOrders(): PurchaseOrder[] {
-  return [
-    { id: 'mock-1', poNo: 'PO-2024-001', vendor: 'Tata Steel Ltd.', item: 'Structural Steel Beams — ISMB 300', amount: 2850000, project: 'Metro Phase IV', delivery: '2024-12-15', grn: 'Awaited', status: 'Open', createdAt: '2024-11-01T10:00:00Z' },
-    { id: 'mock-2', poNo: 'PO-2024-002', vendor: 'Larsen & Toubro', item: 'HVAC Equipment Package', amount: 5200000, project: 'Greenfield Hospital', delivery: '2024-11-30', grn: 'Received', status: 'Partial', createdAt: '2024-10-15T08:30:00Z' },
-    { id: 'mock-3', poNo: 'PO-2024-003', vendor: 'Siemens India', item: 'LT Electrical Panels — 18Way', amount: 1875000, project: 'Smart City Project', delivery: '2024-10-10', grn: 'Received', status: 'Closed', createdAt: '2024-09-20T14:15:00Z' },
-    { id: 'mock-4', poNo: 'PO-2024-004', vendor: 'Ambuja Cements Ltd.', item: 'Portland Pozzolana Cement — 500 bags', amount: 840000, project: 'Highway Expansion NH-44', delivery: '2024-11-05', grn: 'Awaited', status: 'Overdue', createdAt: '2024-10-01T06:45:00Z' },
-    { id: 'mock-5', poNo: 'PO-2024-005', vendor: 'Kirloskar Brothers', item: 'Centrifugal Pumps — 25HP Set', amount: 1220000, project: 'Water Treatment Plant', delivery: '2024-12-20', grn: 'Partial', status: 'Open', createdAt: '2024-11-10T11:20:00Z' },
-    { id: 'mock-6', poNo: 'PO-2024-006', vendor: 'Asian Paints Ltd.', item: 'Industrial Coating — Epoxy 200L', amount: 495000, project: 'Factory Renovation Unit 3', delivery: '2024-09-28', grn: 'Received', status: 'Closed', createdAt: '2024-09-05T09:00:00Z' },
-    { id: 'mock-7', poNo: 'PO-2024-007', vendor: 'Voltas Ltd.', item: 'Cassette AC Units — 2 Ton (8 Nos)', amount: 2250000, project: 'IT Park Tower B', delivery: '2025-01-10', grn: 'Awaited', status: 'Overdue', createdAt: '2024-11-25T16:40:00Z' },
-  ];
-}
 
 /* ── Loading Skeleton ─────────────────────────────── */
 function LoadingSkeleton() {
@@ -148,15 +137,15 @@ export default function Purchases() {
       setLoading(true);
       const res = await fetch('/api/purchases');
       const json = await res.json();
-      if (json.success && json.data && json.data.length > 0) {
-        setOrders(json.data);
-      } else {
-        setOrders(generateMockOrders());
-        toast.info('Showing sample data — API unavailable');
-      }
-    } catch {
-      setOrders(generateMockOrders());
-      toast.info('Showing sample data — API unavailable');
+      if (!json.success) throw new Error(json.error || 'Could not load purchase orders');
+      // The orders the server actually has. This used to show invented ones
+      // whenever the list was empty or the request failed - including the 403
+      // a user without Purchase access now gets, which would have looked like
+      // a stocked PO list rather than a refusal.
+      setOrders(json.data || []);
+    } catch (e: any) {
+      setOrders([]);
+      toast.error(e?.message || 'Could not load purchase orders — check the connection and try again');
     } finally {
       setLoading(false);
     }
