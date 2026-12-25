@@ -1,11 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { getDbForRequest } from '@/lib/db';
+import { denyWithoutModule } from '@/lib/module-guard';
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * Every handler here is gated on the 'trash' module grant. The Recycle Bin is
+ * an admin screen ("Admin > Deleted Items"): it lists soft-deleted records and
+ * can restore them or destroy them for good. 'trash' belongs to no MODULE_TREE
+ * group, so only an account granted every module passes the guard - exactly
+ * the reachability the screen itself already has.
+ *
+ * Reads the tenant database the request's cookie selects. This used the global
+ * `db` client (DATABASE_URL), so a record soft-deleted in the tenant database
+ * never showed up in the bin, and restore and permanent-delete looked for it
+ * in the wrong place.
+ */
+
 // GET - Fetch deleted attendance rules
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const db = getDbForRequest(request);
+    const denied = denyWithoutModule(request, 'trash')
+    if (denied) return denied
+
     const deletedRules = await db.attendanceRule.findMany({
       where: { isActive: false },
       orderBy: { updatedAt: 'desc' },
@@ -29,6 +47,10 @@ export async function GET() {
 // POST - Restore an attendance rule
 export async function POST(request: NextRequest) {
   try {
+    const db = getDbForRequest(request);
+    const denied = denyWithoutModule(request, 'trash')
+    if (denied) return denied
+
     const { id } = await request.json();
 
     if (!id) {
@@ -56,6 +78,10 @@ export async function POST(request: NextRequest) {
 // DELETE - Permanently delete an attendance rule
 export async function DELETE(request: NextRequest) {
   try {
+    const db = getDbForRequest(request);
+    const denied = denyWithoutModule(request, 'trash')
+    if (denied) return denied
+
     const { id } = await request.json();
 
     if (!id) {

@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
+import { denyWithoutModule } from '@/lib/module-guard';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Every handler here is gated on the 'trash' module grant. The Recycle Bin is
+ * an admin screen ("Admin > Deleted Items"): it lists soft-deleted records and
+ * can restore them or destroy them for good. 'trash' belongs to no MODULE_TREE
+ * group, so only an account granted every module passes the guard - exactly
+ * the reachability the screen itself already has.
+ */
+
 
 /**
  * Recycle bin for employees.
@@ -21,6 +31,9 @@ const stripDeletedSuffix = (value: string | null | undefined) =>
 export async function GET(request: NextRequest) {
   const db = getDbForRequest(request);
   try {
+    const denied = denyWithoutModule(request, 'trash')
+    if (denied) return denied
+
     const deletedEmployees = await db.employee.findMany({
       where: { isDeleted: true },
       orderBy: { updatedAt: 'desc' },
@@ -51,6 +64,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const db = getDbForRequest(request);
   try {
+    const denied = denyWithoutModule(request, 'trash')
+    if (denied) return denied
+
     const { id } = await request.json();
 
     if (!id) {
@@ -105,6 +121,9 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const db = getDbForRequest(request);
   try {
+    const denied = denyWithoutModule(request, 'trash')
+    if (denied) return denied
+
     const { id } = await request.json();
 
     if (!id) {

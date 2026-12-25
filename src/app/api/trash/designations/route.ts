@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
+import { denyWithoutModule } from '@/lib/module-guard';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Every handler here is gated on the 'trash' module grant. The Recycle Bin is
+ * an admin screen ("Admin > Deleted Items"): it lists soft-deleted records and
+ * can restore them or destroy them for good. 'trash' belongs to no MODULE_TREE
+ * group, so only an account granted every module passes the guard - exactly
+ * the reachability the screen itself already has.
+ */
+
 
 // Designations are hard-deleted by /api/designations (the table carries no
 // soft-delete flag), so there is nothing to restore from the recycle bin.
@@ -10,7 +20,10 @@ export const dynamic = 'force-dynamic';
 // and the client used to feed that page to res.json() ("Unexpected token '<'").
 
 // GET - Fetch deleted designations
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const denied = denyWithoutModule(request, 'trash')
+  if (denied) return denied
+
   return NextResponse.json({ success: true, data: [] });
 }
 
@@ -18,6 +31,9 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const db = getDbForRequest(request);
   try {
+    const denied = denyWithoutModule(request, 'trash')
+    if (denied) return denied
+
     const { id } = await request.json();
 
     if (!id) {
@@ -49,6 +65,9 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const db = getDbForRequest(request);
   try {
+    const denied = denyWithoutModule(request, 'trash')
+    if (denied) return denied
+
     const { id } = await request.json();
 
     if (!id) {
