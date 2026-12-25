@@ -120,6 +120,7 @@ const MODULE_PATHS: Record<string, () => Promise<{ default: React.ComponentType 
   'my-leave': () => import('@/components/erp/my-leave'),
   'my-tours': () => import('@/components/erp/my-tours'),
   'my-requests': () => import('@/components/erp/my-requests'),
+  'site-team': () => import('@/components/erp/site-team'),
   'requests': () => import('@/components/erp/admin-requests'),
   'checklist-templates': () => import('@/components/erp/checklist-templates'),
   'onboarding': () => import('@/components/erp/onboarding'),
