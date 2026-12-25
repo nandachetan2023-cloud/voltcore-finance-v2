@@ -2555,3 +2555,21 @@ Verification:
 - finance_admin POST to SITE-004 petty cash: 403 "Only the Site Manager of SITE-004 can add or change its petty cash entries — Finance has read-only access"; row count 205 -> 205, nothing written. It was 201 Created before.
 - SITE-004 still has 2 Site Managers (sitemanager@, site.incharge@), so it stays selectable in the HO allocation dropdown and allocations can still be accepted.
 - A probe entry the earlier GAP test created (SPC/GAP/2026/0005, Rs 123 "permission probe") was deleted; GAP back to 4 entries, no probe rows anywhere.
+---
+Task ID: 58
+Agent: Main Agent
+Task: Make the four letter sites usable for testing (2026-12-26)
+
+Work Log:
+- Checked the four Site Incharge logins from .env (SITE_INCHARGE_<SITE>_USER_EMAIL/PASSWORD, scripts/seed-site-incharge-mgrs.ts). All four log in, and each is correctly scoped: erp_allowed_modules begins inventory,fin-petty-cash-site,site-team,..., and GET /api/fin/site-petty-cash reports entrySites ["TSPL"] / ["GAP"] / ["LIPL"] / ["WORKSHOP"] respectively - one site each, not all.
+- Nothing was inactive: all four FinSite rows and all four FinCashBook rows were already status Active, and each site has 2 active SITE_MGR holders. The real obstacle was that three books had no money: TSPL 0, LIPL 0, WORKSHOP -2,300 (one Rs 2,300 debit with no funding behind it), GAP +18,028.
+- Set openingBalance 50,000 with openingDate 2026-12-01 on TSPL, LIPL and WORKSHOP - the field's documented purpose ("cash in hand at go-live") - instead of inventing receipts. GAP left alone: it is funded by the letter's own HO allocations (20,000 received, 1,972 spent) and that is the demo story for item 8.
+- Cash in hand now: TSPL 50,000 | LIPL 50,000 | WORKSHOP 47,700 | GAP 18,028. No negative balances.
+
+Verification:
+- End-to-end as each of the four logins: POST a site entry to its OWN site -> 201 with a per-site voucher number (SPC/TSPL/2026/0001, SPC/GAP/2026/0005, SPC/LIPL/2026/0001, SPC/WORKSHOP/2026/0002). All four can record spending.
+- Every entry created by these checks was deleted afterwards (4 "ACTIVE CHECK" rows plus the earlier "permission probe"); 0 leftover rows match either marker, and entry counts are back to GAP 4, WORKSHOP 1, TSPL 0, LIPL 0.
+- Cross-site writes stay refused (Task 57): a site manager posting to another site gets 403.
+
+Note:
+- The passwords for these logins live only in .env, which is git-ignored, and were not written to the worklog or any committed file.
