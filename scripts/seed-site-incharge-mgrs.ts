@@ -1,6 +1,9 @@
 /**
  * Create a Site Incharge (Site Manager) login for each of TSPL, GAP, LIPL and
- * WORKSHOP — the four site petty-cash accounts created by seed-site-cash-users.ts.
+ * WORKSHOP — the four site petty-cash accounts created by seed-site-cash-users.ts —
+ * and for SITE-001, 002, 003 and 005, which had no Site Manager, so HO could not
+ * allocate cash to them. Those four carry placeholder names until the real
+ * managers are known. (SITE-004's login comes from seed-role-users.ts.)
  *
  * Unlike those (CUSTODIAN: raise/edit vouchers only), these get the SITE_MGR
  * finance role at their own site, which grants:
@@ -11,7 +14,7 @@
  *   - the new "My Site Team" self-service screen (src/app/api/site-team/route.ts):
  *     their site's employees, this month's attendance, upcoming holidays.
  *
- * Email convention: site.incharge<sitecode>@voltcore.in (lowercase, no dot),
+ * Email convention: site.incharge<sitecode>@voltcore.in (lowercase, letters and digits only),
  * matching the existing SITE_INCHARGE_SITE004_USER_* naming.
  *
  * Passwords: generated once per login and appended to .env (git-ignored) as
@@ -19,7 +22,8 @@
  *
  * Re-runnable; upserts everything by natural key.
  *
- *   npx tsx scripts/seed-site-incharge-mgrs.ts
+ *   npx tsx scripts/seed-site-incharge-mgrs.ts                      # every site below
+ *   npx tsx scripts/seed-site-incharge-mgrs.ts SITE-001 SITE-002    # only these sites
  */
 import { readFileSync, appendFileSync } from 'fs'
 import { join } from 'path'
@@ -48,12 +52,20 @@ const MODULE_ACCESS = [
   'self-service',
 ].join(',')
 
-const SITES: Array<{ siteCode: string; envKey: string; firstName: string; lastName: string; phone: string; empCode: string }> = [
-  { siteCode: 'TSPL', envKey: 'SITE_INCHARGE_TSPL_USER', firstName: 'Ramesh', lastName: 'Patel', phone: '9000000201', empCode: 'SIM-TSPL' },
-  { siteCode: 'GAP', envKey: 'SITE_INCHARGE_GAP_USER', firstName: 'Vikram', lastName: 'Singh', phone: '9000000202', empCode: 'SIM-GAP' },
-  { siteCode: 'LIPL', envKey: 'SITE_INCHARGE_LIPL_USER', firstName: 'Anil', lastName: 'Mehta', phone: '9000000203', empCode: 'SIM-LIPL' },
-  { siteCode: 'WORKSHOP', envKey: 'SITE_INCHARGE_WORKSHOP_USER', firstName: 'Sanjay', lastName: 'Rao', phone: '9000000204', empCode: 'SIM-WORKSHOP' },
+const SITES: Array<{ siteCode: string; envKey: string; firstName: string; lastName: string; phone?: string; gender?: string; empCode: string }> = [
+  { siteCode: 'TSPL', envKey: 'SITE_INCHARGE_TSPL_USER', firstName: 'Ramesh', lastName: 'Patel', phone: '9000000201', gender: 'Male', empCode: 'SIM-TSPL' },
+  { siteCode: 'GAP', envKey: 'SITE_INCHARGE_GAP_USER', firstName: 'Vikram', lastName: 'Singh', phone: '9000000202', gender: 'Male', empCode: 'SIM-GAP' },
+  { siteCode: 'LIPL', envKey: 'SITE_INCHARGE_LIPL_USER', firstName: 'Anil', lastName: 'Mehta', phone: '9000000203', gender: 'Male', empCode: 'SIM-LIPL' },
+  { siteCode: 'WORKSHOP', envKey: 'SITE_INCHARGE_WORKSHOP_USER', firstName: 'Sanjay', lastName: 'Rao', phone: '9000000204', gender: 'Male', empCode: 'SIM-WORKSHOP' },
+  { siteCode: 'SITE-001', envKey: 'SITE_INCHARGE_SITE001_USER', firstName: 'Site Incharge', lastName: 'SITE-001', empCode: 'SIM-SITE001' },
+  { siteCode: 'SITE-002', envKey: 'SITE_INCHARGE_SITE002_USER', firstName: 'Site Incharge', lastName: 'SITE-002', empCode: 'SIM-SITE002' },
+  { siteCode: 'SITE-003', envKey: 'SITE_INCHARGE_SITE003_USER', firstName: 'Site Incharge', lastName: 'SITE-003', empCode: 'SIM-SITE003' },
+  { siteCode: 'SITE-005', envKey: 'SITE_INCHARGE_SITE005_USER', firstName: 'Site Incharge', lastName: 'SITE-005', empCode: 'SIM-SITE005' },
 ]
+const ONLY = process.argv.slice(2)
+const unknown = ONLY.filter((c) => !SITES.some((s) => s.siteCode === c))
+if (unknown.length) throw new Error(`Not in this script's site list: ${unknown.join(', ')}`)
+const SELECTED = ONLY.length ? SITES.filter((s) => ONLY.includes(s.siteCode)) : SITES
 
 const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL! } } })
 const sadb = new SuperadminClient({ datasources: { db: { url: process.env.SUPERADMIN_DATABASE_URL! } } })
@@ -85,11 +97,11 @@ async function main() {
 
   const results: Array<{ site: string; email: string; password: string; fresh: boolean }> = []
 
-  for (const s of SITES) {
+  for (const s of SELECTED) {
     const finSite = await db.finSite.findUnique({ where: { siteCode: s.siteCode } })
     if (!finSite) throw new Error(`FinSite ${s.siteCode} not found — run scripts/seed-site-cash-users.ts first.`)
 
-    const email = `site.incharge${s.siteCode.toLowerCase()}@voltcore.in`
+    const email = `site.incharge${s.siteCode.toLowerCase().replace(/[^a-z0-9]/g, '')}@voltcore.in`
     const existingEmp = await db.employee.findUnique({ where: { employeeCode: s.empCode }, select: { id: true, email: true } })
     if (existingEmp && existingEmp.email && existingEmp.email !== email) {
       throw new Error(`Employee ${s.empCode} already belongs to ${existingEmp.email} — pick another code.`)
@@ -97,7 +109,7 @@ async function main() {
 
     const branch = await db.branch.upsert({ where: { name: finSite.name }, update: {}, create: { name: finSite.name, address: `Site Code: ${finSite.siteCode}` } })
     const hr = {
-      firstName: s.firstName, lastName: s.lastName, email, phone: s.phone, gender: 'Male',
+      firstName: s.firstName, lastName: s.lastName, email, phone: s.phone ?? null, gender: s.gender ?? null,
       departmentId: dept.id, designationId: desig.id, branchId: branch.id,
       employmentStatus: 'Active', employmentType: 'Fixed', isActive: true, isDeleted: false, updatedAt: new Date(),
     }
