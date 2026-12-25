@@ -134,3 +134,26 @@ export function withRunningBalance<T extends BookRow>(rows: T[], openings: Map<n
     return { ...r, balance: next }
   })
 }
+
+export const ROOM_RENT_HEAD = 'Room Rent'
+const RENT_TEXT = ['roomNo', 'area', 'personName', 'roomOwnerName', 'paymentGivenPersonName', 'ifscCode', 'accountNo', 'mobileNo', 'paidBy'] as const
+const RENT_NUMBERS = { totalPerson: 'Total person', actualRent: 'Actual rent', totalRent: 'Total rent', companyPaid: 'Company paid' } as const
+
+/** The room details sent with a Room Rent entry, as HouseRentEntry columns; blanks are stored as null. */
+export function checkRoomRent(input: any): { data: Record<string, string | number | Date | null> } | { error: string } {
+  const data: Record<string, string | number | Date | null> = {}
+  const text = (v: unknown) => String(v ?? '').trim()
+  for (const f of RENT_TEXT) data[f] = text(input?.[f]) || null
+  for (const [f, label] of Object.entries(RENT_NUMBERS)) {
+    const v = text(input?.[f])
+    const n = Number(v)
+    if (v && (!Number.isFinite(n) || n < 0)) return { error: `${label} must be a number, zero or more` }
+    if (v && f === 'totalPerson' && (!Number.isInteger(n) || n > 10000)) return { error: `${label} must be a whole number` }
+    data[f] = v ? n : null
+  }
+  const day = text(input?.roomBookingDate).slice(0, 10)
+  const date = day ? new Date(day) : null
+  if (date && Number.isNaN(date.getTime())) return { error: 'Room booking date is not a valid date' }
+  data.roomBookingDate = date
+  return { data }
+}

@@ -17,6 +17,7 @@ import { CashAttachmentsField, uploadCashAttachments } from './cash-attachments-
 import { ALL_TIME, PeriodControl, inRange, openingBefore, periodLabel, periodRange, periodSlug, type Period } from './petty-cash-period';
 import { PENDING, SitePendingAllocations, useCashTransfers } from './petty-cash-transfers';
 import PettyCashReport, { type ReportRow } from './petty-cash-report';
+import HouseRentForm from './house-rent-form';
 
 /**
  * Site Petty Cash — each site's cash book: money received at the site and
@@ -31,9 +32,26 @@ interface Job { id: number; jobCode: string; siteId: number; description?: strin
 interface Entry {
   id: number; voucherNo: string; date: string; type: string; category: string | null; amount: number; paymentMode: string | null;
   description: string; siteId: number | null; jobCode: string | null; referenceNo: string | null; remarks: string | null;
-  balance: number; site: Site | null; transferNo: string | null;
+  balance: number; site: Site | null; transferNo: string | null; houseRent?: any;
 }
-interface FormState { id?: number; voucherNo?: string; siteId: string; date: string; type: string; category: string; jobCode: string; referenceNo: string; paymentMode: string; amount: string; description: string; remarks: string }
+interface HouseRentData {
+  roomNo?: string;
+  area?: string;
+  personName?: string;
+  totalPerson?: string;
+  actualRent?: string;
+  totalRent?: string;
+  companyPaid?: string;
+  roomOwnerName?: string;
+  paymentGivenPersonName?: string;
+  ifscCode?: string;
+  accountNo?: string;
+  mobileNo?: string;
+  paidBy?: string;
+  roomBookingDate?: string;
+}
+
+interface FormState { id?: number; voucherNo?: string; siteId: string; date: string; type: string; category: string; jobCode: string; referenceNo: string; paymentMode: string; amount: string; description: string; remarks: string; houseRent?: HouseRentData }
 
 const ALL = 'all';
 type ColKey = 'type' | 'head' | 'job' | 'po' | 'site' | 'details' | 'mode';
@@ -46,7 +64,7 @@ const inr = (n: number) => '₹' + (n ?? 0).toLocaleString('en-IN', { maximumFra
 const day = (v: string) => String(v).slice(0, 10);
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 const signed = (e: Entry) => (e.type === RECEIVED ? e.amount : -e.amount);
-const blankForm = (siteId: string): FormState => ({ siteId, date: todayStr(), type: SPENT, category: '', jobCode: '', referenceNo: '', paymentMode: 'Cash', amount: '', description: '', remarks: '' });
+const blankForm = (siteId: string): FormState => ({ siteId, date: todayStr(), type: SPENT, category: '', jobCode: '', referenceNo: '', paymentMode: 'Cash', amount: '', description: '', remarks: '', houseRent: {} });
 
 /** Newest first by default; ties by entry order, so the running balance reads bottom-up. */
 const NEWEST_FIRST = { key: 'date', dir: 'desc' as const, accessor: (e: Entry) => `${day(e.date)}|${String(e.id).padStart(10, '0')}` };
@@ -97,6 +115,7 @@ export default function FinSitePettyCash() {
   const [docs, setDocs] = useState<File[]>([]); // documents picked for a new entry; uploaded once it is saved
   const [touched, setTouched] = useState<string[]>([]); // fields the user has left; their errors show straight away
   const [submitted, setSubmitted] = useState(false); // after a Save attempt every error shows
+  const [houseRentTouched, setHouseRentTouched] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -190,7 +209,7 @@ export default function FinSitePettyCash() {
   const errors: FieldErrors<SiteField> = useMemo(() => (form ? validateSiteForm(form, jobs) : {}), [form, jobs]);
   const showErr = (f: SiteField) => ((submitted || touched.includes(f)) ? errors[f] : undefined);
   const touch = (f: string) => setTouched(t => (t.includes(f) ? t : [...t, f]));
-  const resetValidation = () => { setTouched([]); setSubmitted(false); };
+  const resetValidation = () => { setTouched([]); setSubmitted(false); setHouseRentTouched([]); };
 
   // The voucher number a new entry will get, shown while the form is open; the save confirms it.
   const newEntryKey = form && !form.id && form.siteId ? `${form.date}|${form.siteId}` : '';
@@ -210,10 +229,30 @@ export default function FinSitePettyCash() {
     resetValidation();
     setForm(blankForm(writableSites.some(s => String(s.id) === siteFilter) ? siteFilter : writableSites.length === 1 ? String(writableSites[0].id) : ''));
   };
-  const openEdit = (e: Entry) => { setDocs([]); resetValidation(); setForm({
-    id: e.id, voucherNo: e.voucherNo, siteId: String(e.siteId ?? ''), date: day(e.date), type: e.type, category: e.type === SPENT ? e.category || '' : '', jobCode: e.jobCode || '',
-    referenceNo: e.referenceNo || (e.jobCode ? parentPo(e.jobCode) : ''), paymentMode: e.paymentMode || 'Cash', amount: String(e.amount), description: e.description, remarks: e.remarks || '',
-  }); };
+  const openEdit = (e: Entry) => {
+    setDocs([]);
+    resetValidation();
+    const houseRentData = e.category === 'Room Rent' && e.houseRent ? {
+      roomNo: e.houseRent.roomNo || '',
+      area: e.houseRent.area || '',
+      personName: e.houseRent.personName || '',
+      totalPerson: String(e.houseRent.totalPerson ?? ''),
+      actualRent: String(e.houseRent.actualRent ?? ''),
+      totalRent: String(e.houseRent.totalRent ?? ''),
+      companyPaid: String(e.houseRent.companyPaid ?? ''),
+      roomOwnerName: e.houseRent.roomOwnerName || '',
+      paymentGivenPersonName: e.houseRent.paymentGivenPersonName || '',
+      ifscCode: e.houseRent.ifscCode || '',
+      accountNo: e.houseRent.accountNo || '',
+      mobileNo: e.houseRent.mobileNo || '',
+      paidBy: e.houseRent.paidBy || '',
+      roomBookingDate: e.houseRent.roomBookingDate ? day(e.houseRent.roomBookingDate) : '',
+    } : {};
+    setForm({
+      id: e.id, voucherNo: e.voucherNo, siteId: String(e.siteId ?? ''), date: day(e.date), type: e.type, category: e.type === SPENT ? e.category || '' : '', jobCode: e.jobCode || '',
+      referenceNo: e.referenceNo || (e.jobCode ? parentPo(e.jobCode) : ''), paymentMode: e.paymentMode || 'Cash', amount: String(e.amount), description: e.description, remarks: e.remarks || '', houseRent: houseRentData,
+    });
+  };
 
   const save = async () => {
     if (!form) return;
@@ -229,6 +268,7 @@ export default function FinSitePettyCash() {
       const body = {
         ...form, siteId: Number(form.siteId), amount: Number(form.amount), category: form.type === RECEIVED ? RECEIPT_HEAD : form.category,
         referenceNo: (form.jobCode && jobMaster.get(form.jobCode)?.poNo) || form.referenceNo,
+        houseRent: form.type === SPENT && form.category === 'Room Rent' ? form.houseRent : undefined,
       };
       const res = await api(form.id ? 'PUT' : 'POST', body);
       const entryId: number | undefined = form.id ?? res.data?.id;
@@ -541,6 +581,18 @@ export default function FinSitePettyCash() {
               <div className="col-span-2"><label className={lbl}>{form.type === RECEIVED ? 'Received from *' : 'Paid to / purpose *'}</label>
                 <input data-field="description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} onBlur={() => touch('description')} placeholder={form.type === RECEIVED ? 'e.g. From site manager' : 'e.g. Worker name, or what was bought'} className={`${inp} ${fieldBorderError(showErr('description'))}`} /><FieldError message={showErr('description')} /></div>
               <div className="col-span-2"><label className={lbl}>Remarks</label><input data-field="remarks" value={form.remarks} onChange={e => setForm({ ...form, remarks: e.target.value })} onBlur={() => touch('remarks')} className={`${inp} ${fieldBorderError(showErr('remarks'))}`} /><FieldError message={showErr('remarks')} /></div>
+              {form.type === SPENT && form.category === 'Room Rent' && (
+                <div className="col-span-2 border-t border-[#252e3a] pt-4">
+                  <h3 className="mb-4 text-[12px] font-semibold uppercase tracking-wider text-[#8899aa]">Room Rent Details</h3>
+                  <HouseRentForm
+                    data={form.houseRent || {}}
+                    onChange={(houseRent) => setForm({ ...form, houseRent })}
+                    touched={houseRentTouched}
+                    onTouch={(field) => setHouseRentTouched(t => t.includes(field) ? t : [...t, field])}
+                    submitted={submitted}
+                  />
+                </div>
+              )}
               <div className="col-span-2"><CashAttachmentsField entryId={form.id} pending={docs} onPendingChange={setDocs} /></div>
             </div>
           )}

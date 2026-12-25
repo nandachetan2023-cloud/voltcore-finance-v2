@@ -2233,6 +2233,7 @@ model FinCashEntry {
   categorySite FinSite?            @relation("CashEntryCategory", fields: [categorySiteId], references: [id], onDelete: Restrict)
   locationSite FinSite?            @relation("CashEntryLocation", fields: [locationSiteId], references: [id], onDelete: Restrict)
   attachments  FinCashAttachment[]
+  houseRent    HouseRentEntry?
   transferHo   FinCashTransfer?    @relation("CashTransferHoEntry")
   transferSite FinCashTransfer?    @relation("CashTransferSiteEntry")
 
@@ -2243,6 +2244,33 @@ model FinCashEntry {
   @@index([categorySiteId])
   @@index([locationSiteId])
   @@map("FinCashEntry")
+}
+
+/// House Rent details linked to a site petty cash entry
+model HouseRentEntry {
+  id                    Int      @id @default(autoincrement())
+  cashEntryId           Int      @unique // Link to the site petty cash entry
+  roomNo                String?
+  area                  String?
+  personName            String?
+  totalPerson           Int?
+  actualRent            Float?
+  totalRent             Float?
+  companyPaid           Float?
+  roomOwnerName         String?
+  paymentGivenPersonName String?
+  ifscCode              String?
+  accountNo             String?
+  mobileNo              String?
+  paidBy                String?
+  roomBookingDate       DateTime? @db.Date
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  cashEntry FinCashEntry @relation(fields: [cashEntryId], references: [id], onDelete: Cascade)
+
+  @@index([cashEntryId])
+  @@map("HouseRentEntry")
 }
 
 /// HO allocates cash to a site book; nothing is posted until the site accepts. On accept, one HO Debit

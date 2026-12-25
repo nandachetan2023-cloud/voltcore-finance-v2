@@ -94,6 +94,7 @@ export const ENTRY_INCLUDE = {
   locationSite: { select: { siteCode: true, name: true } },
   transferHo: { select: { transferNo: true } }, // posted by an HO fund transfer: locked
   transferSite: { select: { transferNo: true } },
+  houseRent: true, // room details of a Room Rent entry
 } as const
 
 /** The flat row shape both screens have always read (FinPettyCash-like column names). */
@@ -117,6 +118,7 @@ export function flatten(e: any) {
     authorizedBy: e.createdBy,
     createdAt: e.createdAt,
     transferNo: (e.transferHo?.transferNo ?? e.transferSite?.transferNo ?? null) as string | null,
+    houseRent: e.houseRent ?? null,
   }
 }
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { assertPermission, getPermittedSiteScope } from '@/lib/fin-rbac'
 import { lockedMessage, nextSiteVoucher, transferNoOf } from '@/lib/cash-transfer'
-import { RECEIVED, checkEntry, withRunningBalance } from '@/lib/site-petty-cash'
+import { RECEIVED, ROOM_RENT_HEAD, checkEntry, checkRoomRent, withRunningBalance } from '@/lib/site-petty-cash'
 import { siteBook, headId, jobRef, poRef, siteManagerSites, ENTRY_INCLUDE, flatten } from '@/lib/cash-book'
 
 export const dynamic = 'force-dynamic'
@@ -83,11 +83,13 @@ async function entryColumns(pdb: any, checked: Checked) {
   }
 }
 
-async function createEntry(pdb: any, data: any, siteCode: string, actor: string) {
+async function createEntry(pdb: any, data: any, siteCode: string, actor: string, rent?: any) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const voucherNo = await nextSiteVoucher(pdb, siteCode, data.date)
     try {
-      return await pdb.finCashEntry.create({ data: { ...data, voucherNo, createdBy: actor || null }, include: ENTRY_INCLUDE }).then(flatten)
+      // The room details are part of the same write: both are saved, or neither.
+      const houseRent = rent ? { houseRent: { create: rent } } : {}
+      return await pdb.finCashEntry.create({ data: { ...data, ...houseRent, voucherNo, createdBy: actor || null }, include: ENTRY_INCLUDE }).then(flatten)
     } catch (e: any) {
       if (e?.code !== 'P2002') throw e
     }
@@ -153,7 +155,9 @@ export async function POST(request: NextRequest) {
     if ('error' in checked) return fail(checked.error as string)
     const denied = await denyUnlessSiteManager(pdb, request, actor, 'PETTYCASH_CREATE', checked.site.siteCode)
     if (denied) return denied
-    const record = await createEntry(pdb, await entryColumns(pdb, checked), checked.site.siteCode, actor)
+    const rent = body.houseRent && checked.data.category === ROOM_RENT_HEAD ? checkRoomRent(body.houseRent) : null
+    if (rent && 'error' in rent) return fail(rent.error)
+    const record = await createEntry(pdb, await entryColumns(pdb, checked), checked.site.siteCode, actor, rent?.data)
     if (!record) return fail('Could not allocate a voucher number — try again', 409)
     const balance = await siteBalance(pdb, checked.site.id)
     return NextResponse.json({ success: true, data: record, balance, warning: negativeNote(balance) }, { status: 201 })
@@ -180,7 +184,16 @@ export async function PUT(request: NextRequest) {
       const denied = await denyUnlessSiteManager(pdb, request, actor, 'PETTYCASH_EDIT', siteCode, String(id))
       if (denied) return denied
     }
-    const record = flatten(await pdb.finCashEntry.update({ where: { id }, data: await entryColumns(pdb, checked), include: ENTRY_INCLUDE }))
+    // Room details follow the head: saved with Room Rent, removed when the entry moves to another head.
+    let houseRent = {}
+    if (checked.data.category !== ROOM_RENT_HEAD) {
+      if (found.houseRent) houseRent = { houseRent: { delete: true } }
+    } else if (body.houseRent) {
+      const rent = checkRoomRent(body.houseRent)
+      if ('error' in rent) return fail(rent.error)
+      houseRent = { houseRent: { upsert: { create: rent.data, update: rent.data } } }
+    }
+    const record = flatten(await pdb.finCashEntry.update({ where: { id }, data: { ...(await entryColumns(pdb, checked)), ...houseRent }, include: ENTRY_INCLUDE }))
     const balance = await siteBalance(pdb, checked.site.id)
     return NextResponse.json({ success: true, data: record, balance, warning: negativeNote(balance) })
   } catch (error) {
