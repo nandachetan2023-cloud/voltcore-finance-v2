@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { getAssignedSiteScope, isTenantAdmin } from '@/lib/fin-rbac'
+import { assignedSiteWhere } from '@/lib/fin-rbac'
 import { nextSeriesCode, withCodeRetry, isBlank } from '@/lib/auto-number'
 import { validateSiteDates } from '@/lib/fin-site-validation'
 
@@ -45,13 +45,8 @@ export async function GET(request: NextRequest) {
     // (Finance Head, Director) are unaffected. An account with no finance
     // assignment at all gets nothing: it is not an all-sites account, and
     // treating it as one let any employee enumerate every site on the tenant.
-    let where: any = {}
-    if (!isTenantAdmin(request)) {
-      const email = request.cookies.get('erp_user_email')?.value || ''
-      const scope = await getAssignedSiteScope(pdb, email)
-      if (scope.scoped) where = { siteCode: { in: scope.siteCodes } }
-      else if (!scope.assigned) return NextResponse.json({ success: true, data: [] })
-    }
+    const where = await assignedSiteWhere(pdb, request, 'self')
+    if (!where) return NextResponse.json({ success: true, data: [] })
 
     const records = await pdb.finSite.findMany({ where, orderBy: { name: 'asc' }, include: { customer: { select: { id: true, name: true } } } })
     return NextResponse.json({ success: true, data: records })

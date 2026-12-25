@@ -178,6 +178,36 @@ export async function getAssignedSiteScope(
   return { scoped: true, assigned: true, siteCodes: [...new Set(rows.map((r) => r.siteCode as string))] }
 }
 
+/**
+ * The Prisma `where` fragment that limits a site-linked register (sites, jobs,
+ * purchase orders, invoices, work orders, credit notes, payment advices) to what
+ * this request's user may see.
+ *
+ *   `{}`   — no restriction: a tenant admin, or an all-sites assignment
+ *   filter — only the user's own sites
+ *   null   — nothing at all: the account holds no finance assignment, so it has
+ *            no business reading a finance register
+ *
+ * Returning null rather than `{}` for an unassigned account is the point: the
+ * two used to be conflated, which let any employee read every site, job and PO.
+ * Use `relation: 'self'` on FinSite itself, where siteCode is a column rather
+ * than a relation.
+ */
+export async function assignedSiteWhere(
+  db: PrismaClient,
+  request: NextRequest,
+  relation: 'site' | 'self' = 'site',
+): Promise<Record<string, unknown> | null> {
+  if (isTenantAdmin(request)) return {}
+  const email = request.cookies.get('erp_user_email')?.value || ''
+  const scope = await getAssignedSiteScope(db, email)
+  if (scope.scoped) {
+    const codes = { siteCode: { in: scope.siteCodes } }
+    return relation === 'self' ? codes : { site: codes }
+  }
+  return scope.assigned ? {} : null
+}
+
 /** Checkes whether granting `roleCode` would violate a SoD rule for `email`. */
 export async function checkSodConflict(
   db: PrismaClient,

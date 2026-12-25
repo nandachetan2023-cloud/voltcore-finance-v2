@@ -4,7 +4,7 @@ import { notifyFinance, deriveFinYear, FIN_TEAM, inr } from '@/lib/notification-
 import { nextSeriesCode, withCodeRetry, isBlank } from '@/lib/auto-number'
 import { checkPo, checkPoValues, poDependents, vendorIdForName, denyUnlessAdmin, approvedTaxCode } from '@/lib/po-rules'
 import { poBreakdown, round2 } from '@/lib/po-match'
-import { getAssignedSiteScope, isTenantAdmin } from '@/lib/fin-rbac'
+import { assignedSiteWhere } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,12 +36,8 @@ export async function GET(request: NextRequest) {
     // and /api/fin/sites); all-sites assignments are unaffected, and an account
     // with no finance assignment at all gets nothing rather than every PO on the
     // tenant — purchase orders carry vendor names and amounts.
-    let where: any = {}
-    if (!isTenantAdmin(request)) {
-      const scope = await getAssignedSiteScope(pdb, request.cookies.get('erp_user_email')?.value || '')
-      if (scope.scoped) where = { site: { siteCode: { in: scope.siteCodes } } }
-      else if (!scope.assigned) return NextResponse.json({ success: true, data: [] })
-    }
+    const where = await assignedSiteWhere(pdb, request)
+    if (!where) return NextResponse.json({ success: true, data: [] })
 
     const records = await pdb.finPurchaseOrder.findMany({
       where,

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { getAssignedSiteScope, isTenantAdmin } from '@/lib/fin-rbac'
+import { assignedSiteWhere } from '@/lib/fin-rbac'
 import { nextSeriesCode, withCodeRetry, isBlank } from '@/lib/auto-number'
 
 export const dynamic = 'force-dynamic'
@@ -12,12 +12,8 @@ export async function GET(request: NextRequest) {
     // Site-scoped users only get their own sites' jobs (same rule as
     // /api/fin/sites); all-sites assignments are unaffected, and an account with
     // no finance assignment at all gets nothing rather than everything.
-    let where: any = {}
-    if (!isTenantAdmin(request)) {
-      const scope = await getAssignedSiteScope(pdb, request.cookies.get('erp_user_email')?.value || '')
-      if (scope.scoped) where = { site: { siteCode: { in: scope.siteCodes } } }
-      else if (!scope.assigned) return NextResponse.json({ success: true, data: [] })
-    }
+    const where = await assignedSiteWhere(pdb, request)
+    if (!where) return NextResponse.json({ success: true, data: [] })
 
     const records = await pdb.finJob.findMany({
       where,

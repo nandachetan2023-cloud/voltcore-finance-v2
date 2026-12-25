@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, assignedSiteWhere } from '@/lib/fin-rbac'
 import { nextPrefixedCode, withCodeRetry } from '@/lib/auto-number'
 
 export const dynamic = 'force-dynamic'
@@ -101,7 +101,13 @@ function toRecordData(data: Record<string, any>, validated: Exclude<Awaited<Retu
 export async function GET(request: NextRequest) {
   try {
     const db = getDbForRequest(request)
-    const records = await db.finWorkOrder.findMany({ include: INCLUDE, orderBy: { date: 'desc' } })
+
+    // Same site rule as the other registers: own sites only, everything for an
+    // all-sites assignment, nothing for an account with no finance role.
+    const where = await assignedSiteWhere(db, request)
+    if (!where) return NextResponse.json({ success: true, data: [] })
+
+    const records = await db.finWorkOrder.findMany({ where, include: INCLUDE, orderBy: { date: 'desc' } })
     return NextResponse.json({ success: true, data: records })
   } catch (error) {
     console.error('Error fetching customer work orders:', error)

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, assignedSiteWhere } from '@/lib/fin-rbac'
 import { notifyFinance, deriveFinYear, FIN_TEAM, inr } from '@/lib/notification-bus'
 import { nextPrefixedCode } from '@/lib/auto-number'
 import { postJournalEntry, GL_ACCOUNTS, checkPostedJournalEntry } from '@/lib/gl-posting'
@@ -10,7 +10,14 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
+
+    // Same site rule as the other registers: own sites only, everything for an
+    // all-sites assignment, nothing for an account with no finance role.
+    const where = await assignedSiteWhere(pdb, request)
+    if (!where) return NextResponse.json({ success: true, data: [] })
+
     const records = await pdb.finCreditNote.findMany({
+      where,
       orderBy: { date: 'desc' },
       include: { invoice: true, site: true },
     })

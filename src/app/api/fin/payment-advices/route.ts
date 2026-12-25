@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
-import { assertPermission } from '@/lib/fin-rbac'
+import { assertPermission, assignedSiteWhere } from '@/lib/fin-rbac'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,7 +10,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const month = searchParams.get('month')
     const status = searchParams.get('status')
-    const where: any = {}
+    // Same site rule as the other registers. siteId is optional here, so an
+    // advice with no site is not shown to a site-scoped user.
+    const scopeWhere = await assignedSiteWhere(pdb, request)
+    if (!scopeWhere) return NextResponse.json({ success: true, data: [] })
+
+    const where: any = { ...scopeWhere }
     if (month) {
       const [y, m] = month.split('-')
       const start = new Date(Number(y), Number(m) - 1, 1)

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { postJournalEntry, GL_ACCOUNTS, checkPostedJournalEntry, reverseJournalEntry } from '@/lib/gl-posting'
-import { assertPermission, getAssignedSiteScope, isTenantAdmin } from '@/lib/fin-rbac'
+import { assertPermission, assignedSiteWhere } from '@/lib/fin-rbac'
 import { notifyFinance, deriveFinYear, FIN_TEAM, inr } from '@/lib/notification-bus'
 import { nextSeriesCode, withCodeRetry, isBlank } from '@/lib/auto-number'
 
@@ -48,12 +48,8 @@ export async function GET(request: NextRequest) {
     // assignments are unaffected, and an account with no finance assignment at
     // all gets nothing rather than every invoice on the tenant — invoices carry
     // customer names and amounts.
-    let where: any = {}
-    if (!isTenantAdmin(request)) {
-      const scope = await getAssignedSiteScope(pdb, request.cookies.get('erp_user_email')?.value || '')
-      if (scope.scoped) where = { site: { siteCode: { in: scope.siteCodes } } }
-      else if (!scope.assigned) return NextResponse.json({ success: true, data: [] })
-    }
+    const where = await assignedSiteWhere(pdb, request)
+    if (!where) return NextResponse.json({ success: true, data: [] })
 
     const records = await pdb.finInvoice.findMany({
       where,
