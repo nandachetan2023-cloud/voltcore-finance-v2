@@ -148,8 +148,12 @@ export async function PATCH(request: NextRequest) {
     const siteCode = t.siteCode
     const denied = await assertPermission(pdb, actor, 'PETTYCASH_CREATE', { request, module: MODULE, siteCode, entityId: t.transferNo })
     const sites = await siteManagerSites(pdb, actor)
-    if (!denied.allowed || (sites !== 'all' && !(siteCode && sites.includes(siteCode)))) {
-      return fail(`Only the Site Manager of ${siteCode || 'this site'} can accept or reject its allocations`, 403)
+    if (sites !== 'all' && !(siteCode && sites.includes(siteCode))) {
+      return fail(`Only the Site Manager of ${siteCode || 'this site'} can accept or reject its allocations — you are signed in as ${actor || 'an unknown user'}`, 403)
+    }
+    // The right person, but their role lacks the permission: say so, or it reads as a wrong login.
+    if (!denied.allowed) {
+      return fail(`You are the Site Manager of ${siteCode || 'this site'}, but your role cannot accept cash (${denied.reason || 'not allowed'}). Ask an admin to add it to the Site Manager role in Finance Access Control`, 403)
     }
     // Segregation of duties: whoever allocated cannot also accept or reject it.
     const sessionEmail = (request.cookies.get('erp_user_email')?.value || actor).trim().toLowerCase()
