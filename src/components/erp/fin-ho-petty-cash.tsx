@@ -34,7 +34,7 @@ interface Entry {
 interface Job { id: number; jobCode: string; siteId: number; description?: string | null; po?: { poNo: string } | null }
 interface FormState {
   id?: number; voucherNo?: string; date: string; type: string; category: string; site: string; accountType: string;
-  mode: string; description: string; amount: string; jobCode: string; referenceNo: string; remarks: string;
+  mode: string; description: string; amount: string; jobCode: string; referenceNo: string; remarks: string; view?: boolean; transferNo?: string;
 }
 
 const ALL = 'all';
@@ -74,14 +74,14 @@ async function api(method: string, body?: unknown, query = '') {
 }
 
 /** The voucher number at the top of the entry form: the saved one when editing, the next free one for a new entry. */
-function VoucherBanner({ voucherNo, saved, transfer }: { voucherNo: string; saved: boolean; transfer?: boolean }) {
+function VoucherBanner({ voucherNo, saved, transfer, transferNo }: { voucherNo: string; saved: boolean; transfer?: boolean; transferNo?: string }) {
   const failed = voucherNo === 'unavailable';
   return (
     <div className="col-span-2 flex items-center justify-between rounded-lg border border-[#f5a623]/40 bg-[#f5a623]/5 px-3 py-2">
       <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8899aa]">{transfer ? 'Fund transfer No' : 'Voucher No'}</span>
       <span className="flex items-baseline gap-2">
         <span data-testid="next-voucher" className="font-mono text-[15px] font-bold text-[#f5a623]">{failed ? '—' : voucherNo || '…'}</span>
-        <span className="text-[10px] text-[#5a6878]">{saved ? 'saved' : failed ? 'assigned when you save' : 'next number · confirmed on save'}</span>
+        <span className="text-[10px] text-[#5a6878]">{transferNo ? `Fund transfer ${transferNo}` : saved ? 'saved' : failed ? 'assigned when you save' : 'next number · confirmed on save'}</span>
       </span>
     </div>
   );
@@ -229,14 +229,23 @@ export default function FinHoPettyCash() {
   }, [newEntryKey]);
 
   const openCreate = () => { setDocs([]); resetValidation(); setForm(blankForm()); };
-  const openEdit = (e: Entry) => { setDocs([]); resetValidation(); setForm({
+  /** Opens a saved entry in the form; with view, every field is locked. */
+  const openEntry = (e: Entry, view: boolean) => { setDocs([]); resetValidation(); setForm({
+    view, transferNo: e.transferNo,
     id: e.id, voucherNo: e.voucherNo, date: day(e.date), type: e.type, category: e.category, site: e.site, accountType: e.accountType,
     mode: e.mode, description: e.description, amount: String(e.amount), jobCode: e.jobCode || '',
     referenceNo: poFor(e), remarks: e.remarks || '',
   }); };
+  const openEdit = (e: Entry) => openEntry(e, false);
+  const openView = (e: Entry) => openEntry(e, true);
+  /** A click anywhere on a row opens it, except on the row's own controls or while selecting text. */
+  const onRowClick = (ev: React.MouseEvent, e: Entry) => {
+    if ((ev.target as HTMLElement).closest('button, input, a') || window.getSelection()?.toString()) return;
+    openView(e);
+  };
 
   const save = async () => {
-    if (!form) return;
+    if (!form || form.view) return;
     setSubmitted(true);
     const bad = firstInvalid(errors, HO_FIELD_ORDER);
     if (bad) {
@@ -344,6 +353,8 @@ export default function FinHoPettyCash() {
   const siteOptions = withValue(masterSites, form?.site || '');
   const categoryOptions = withValue(masterSites, form?.category || '');
   const modeOptions = withValue(HO_MODES, form?.mode || 'CASH');
+  const viewing = !!form?.view;
+  const viewedEntry = viewing ? entries.find(e => e.id === form?.id) : undefined;
   const formJob = form?.jobCode ? jobMaster.get(form.jobCode) : undefined;
 
   return (
@@ -443,10 +454,10 @@ export default function FinHoPettyCash() {
               <tbody className="divide-y divide-[#1a2028]">
                 {openingAtTop && openingRow}
                 {tc.pageItems.map(e => (
-                  <tr key={e.id} className={`hover:bg-[#141920] ${selected.has(e.id) ? 'bg-[#f5a623]/5' : ''}`}>
+                  <tr key={e.id} onClick={ev => onRowClick(ev, e)} className={`cursor-pointer hover:bg-[#141920] ${selected.has(e.id) ? 'bg-[#f5a623]/5' : ''}`}>
                     {canWrite && <td className="px-3 py-2">{!e.transferNo && <input type="checkbox" aria-label={`Select ${e.voucherNo}`} checked={selected.has(e.id)} onChange={() => toggle(e.id)} />}</td>}
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-[#8899aa]">{day(e.date)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[#f5a623]">{e.voucherNo}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[#f5a623]"><button type="button" title="View details" onClick={() => openView(e)} className="hover:underline">{e.voucherNo}</button></td>
                     <td className="whitespace-nowrap px-3 py-2 text-[#e2e8f0]">{e.category}</td>
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-[#8899aa]">{e.site}</td>
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-[#8899aa]" title={e.jobCode ? jobMaster.get(e.jobCode)?.details : ''}>{e.jobCode || '—'}</td>
@@ -486,10 +497,12 @@ export default function FinHoPettyCash() {
 
       <Dialog open={!!form} onOpenChange={o => { if (!o) setForm(null); }}>
         <DialogContent aria-describedby={undefined} className="max-h-[90vh] overflow-y-auto border-[#252e3a] bg-[#161c24] text-[#e2e8f0] sm:max-w-2xl">
-          <DialogHeader><DialogTitle>{form?.id ? 'Edit entry' : 'New HO petty cash entry'}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{viewing ? 'Entry details' : form?.id ? 'Edit entry' : 'New HO petty cash entry'}</DialogTitle></DialogHeader>
           {form && (
-            <div className="grid grid-cols-2 gap-3">
-              <VoucherBanner voucherNo={form.id ? form.voucherNo || '' : nextVoucher} saved={!!form.id} transfer={!!siteFundTo} />
+            <div className={`grid grid-cols-2 gap-3 ${viewing ? '[&_input]:placeholder:opacity-0' : ''}`}>
+              {/* Locks every field when viewing; documents stay outside so they can still be opened. */}
+              <fieldset disabled={viewing} className="contents">
+              <VoucherBanner voucherNo={form.id ? form.voucherNo || '' : nextVoucher} saved={!!form.id} transfer={!!siteFundTo} transferNo={form.transferNo} />
               <div className="col-span-2 flex rounded-lg border border-[#252e3a] p-0.5">
                 {[[DEBIT, 'Paid out (Debit)', ArrowUpRight], [CREDIT, 'Received (Credit)', ArrowDownLeft]].map(([v, label, Icon]: any) => (
                   <button key={v} type="button" onClick={() => setForm({ ...form, type: v })} className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-[12px] ${form.type === v ? 'bg-[#f5a623]/15 text-[#f5a623]' : 'text-[#8899aa]'}`}><Icon size={12} />{label}</button>
@@ -522,6 +535,7 @@ export default function FinHoPettyCash() {
                   setForm({ ...form, jobCode: code, referenceNo: po || (code ? '' : form.referenceNo) });
                 }} className={inp}>
                   <option value="">No job</option>
+                  {viewing && form.jobCode && !jobMaster.has(form.jobCode) && <option value={form.jobCode}>{form.jobCode}</option>}
                   {jobs.map(j => <option key={j.id} value={j.jobCode}>{j.jobCode}{j.description ? ` - ${j.description}` : ''}{j.po?.poNo ? ` · PO ${j.po.poNo}` : ''}</option>)}
                 </select></div>
               <div><label className={lbl}>PO Number {formJob?.poNo && <span className="normal-case text-[#5a6878]">· from Job Master</span>}</label>
@@ -533,17 +547,20 @@ export default function FinHoPettyCash() {
                 </select><FieldError message={showErr('accountType')} /></div>
               <div><label className={lbl}>Mode *</label>
                 <select data-field="mode" value={form.mode} onChange={e => setForm({ ...form, mode: e.target.value })} onBlur={() => touch('mode')} className={`${inp} ${fieldBorderError(showErr('mode'))}`}>
+                  {viewing && !form.mode && <option value="">—</option>}
                   {modeOptions.map(m => <option key={m} value={m}>{m}</option>)}
                 </select><FieldError message={showErr('mode')} /></div>
               <div className="col-span-2"><label className={lbl}>{form.type === CREDIT ? 'Received from *' : 'Paid to / purpose *'}</label>
                 <input data-field="description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} onBlur={() => touch('description')} placeholder={form.type === CREDIT ? 'e.g. From Sudhir Sir' : 'e.g. Diesel for Innova'} className={`${inp} ${fieldBorderError(showErr('description'))}`} /><FieldError message={showErr('description')} /></div>
               <div className="col-span-2"><label className={lbl}>Remarks</label><input data-field="remarks" value={form.remarks} onChange={e => setForm({ ...form, remarks: e.target.value })} onBlur={() => touch('remarks')} className={`${inp} ${fieldBorderError(showErr('remarks'))}`} /><FieldError message={showErr('remarks')} /></div>
-              <div className="col-span-2"><CashAttachmentsField entryId={form.id} pending={docs} onPendingChange={setDocs} /></div>
+              </fieldset>
+              <div className="col-span-2"><CashAttachmentsField entryId={form.id} pending={docs} onPendingChange={setDocs} readOnly={viewing} /></div>
             </div>
           )}
           <DialogFooter>
-            <button onClick={() => setForm(null)} className="vc-btn-ghost">Cancel</button>
-            <button onClick={save} disabled={busy} className="vc-btn-primary flex items-center gap-1.5 disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />}{form?.id ? 'Save changes' : 'Save entry'}</button>
+            <button onClick={() => setForm(null)} className="vc-btn-ghost">{viewing ? 'Close' : 'Cancel'}</button>
+            {viewedEntry && canWrite && !viewedEntry.transferNo && <button onClick={() => openEdit(viewedEntry)} className="vc-btn-primary flex items-center gap-1.5"><Pencil size={13} />Edit</button>}
+            {!viewing && <button onClick={save} disabled={busy} className="vc-btn-primary flex items-center gap-1.5 disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />}{form?.id ? 'Save changes' : 'Save entry'}</button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
