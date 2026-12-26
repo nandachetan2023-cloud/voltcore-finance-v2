@@ -51,7 +51,7 @@ interface HouseRentData {
   roomBookingDate?: string;
 }
 
-interface FormState { id?: number; voucherNo?: string; siteId: string; date: string; type: string; category: string; jobCode: string; referenceNo: string; paymentMode: string; amount: string; description: string; remarks: string; houseRent?: HouseRentData }
+interface FormState { id?: number; voucherNo?: string; siteId: string; date: string; type: string; category: string; jobCode: string; referenceNo: string; paymentMode: string; amount: string; description: string; remarks: string; houseRent?: HouseRentData; view?: boolean; transferNo?: string | null }
 
 const ALL = 'all';
 type ColKey = 'type' | 'head' | 'job' | 'po' | 'site' | 'details' | 'mode';
@@ -229,7 +229,8 @@ export default function FinSitePettyCash() {
     resetValidation();
     setForm(blankForm(writableSites.some(s => String(s.id) === siteFilter) ? siteFilter : writableSites.length === 1 ? String(writableSites[0].id) : ''));
   };
-  const openEdit = (e: Entry) => {
+  /** Opens a saved entry in the form; with view, every field is locked (Finance, or a look before editing). */
+  const openEntry = (e: Entry, view: boolean) => {
     setDocs([]);
     resetValidation();
     const houseRentData = e.category === 'Room Rent' && e.houseRent ? {
@@ -249,13 +250,21 @@ export default function FinSitePettyCash() {
       roomBookingDate: e.houseRent.roomBookingDate ? day(e.houseRent.roomBookingDate) : '',
     } : {};
     setForm({
+      view, transferNo: e.transferNo,
       id: e.id, voucherNo: e.voucherNo, siteId: String(e.siteId ?? ''), date: day(e.date), type: e.type, category: e.type === SPENT ? e.category || '' : '', jobCode: e.jobCode || '',
-      referenceNo: e.referenceNo || (e.jobCode ? parentPo(e.jobCode) : ''), paymentMode: e.paymentMode || 'Cash', amount: String(e.amount), description: e.description, remarks: e.remarks || '', houseRent: houseRentData,
+      referenceNo: e.referenceNo || (e.jobCode ? parentPo(e.jobCode) : ''), paymentMode: e.paymentMode || (view ? '' : 'Cash'), amount: String(e.amount), description: e.description, remarks: e.remarks || '', houseRent: houseRentData,
     });
+  };
+  const openEdit = (e: Entry) => openEntry(e, false);
+  const openView = (e: Entry) => openEntry(e, true);
+  /** A click anywhere on a row opens it, except on the row's own controls or while selecting text. */
+  const onRowClick = (ev: React.MouseEvent, e: Entry) => {
+    if ((ev.target as HTMLElement).closest('button, input, a') || window.getSelection()?.toString()) return;
+    openView(e);
   };
 
   const save = async () => {
-    if (!form) return;
+    if (!form || form.view) return;
     setSubmitted(true);
     const bad = firstInvalid(errors, SITE_FIELD_ORDER);
     if (bad) {
@@ -364,6 +373,10 @@ export default function FinSitePettyCash() {
   const lbl = 'block text-[10px] font-semibold text-[#8899aa] uppercase mb-1';
   const th = 'text-left py-2 px-3 text-[#5a6878] font-semibold uppercase tracking-wider text-[9px] whitespace-nowrap';
   // With no site chosen yet, every job the user may book to is offered; picking one fills in its site.
+  const viewing = !!form?.view;
+  const viewedEntry = viewing ? entries.find(e => e.id === form?.id) : undefined;
+  /** Older or imported entries can hold a value the list no longer offers: show it when viewing instead of a blank. */
+  const unlisted = (value: string, list: readonly string[]) => (viewing && value && !list.includes(value) ? <option value={value}>{value}</option> : null);
   const formJobs = form ? jobs.filter(j => (form.siteId ? String(j.siteId) === form.siteId : writableSites.some(s => s.id === j.siteId))) : [];
   const onlySite = writableSites.length === 1 && form?.siteId === String(writableSites[0].id);
   const pickJob = (code: string) => {
@@ -486,10 +499,10 @@ export default function FinSitePettyCash() {
               <tbody className="divide-y divide-[#1a2028]">
                 {openingAtTop && openingRow}
                 {tc.pageItems.map(e => (
-                  <tr key={e.id} className={`hover:bg-[#141920] ${selected.has(e.id) ? 'bg-[#f5a623]/5' : ''}`}>
+                  <tr key={e.id} onClick={ev => onRowClick(ev, e)} className={`cursor-pointer hover:bg-[#141920] ${selected.has(e.id) ? 'bg-[#f5a623]/5' : ''}`}>
                     {!readOnly && <td className="px-3 py-2">{canWrite(e.site?.siteCode) && !e.transferNo && <input type="checkbox" aria-label={`Select ${e.voucherNo}`} checked={selected.has(e.id)} onChange={() => toggle(e.id)} />}</td>}
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-[#8899aa]">{day(e.date)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[#f5a623]">{e.voucherNo}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[#f5a623]"><button type="button" title="View details" onClick={() => openView(e)} className="hover:underline">{e.voucherNo}</button></td>
                     <td className="whitespace-nowrap px-3 py-2 text-[#e2e8f0]">{e.category}</td>
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-[#8899aa]">{e.jobCode || '—'}</td>
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-[#8899aa]">{e.jobCode || e.referenceNo ? poFor(e) : '—'}</td>
@@ -529,9 +542,11 @@ export default function FinSitePettyCash() {
 
       <Dialog open={!!form} onOpenChange={o => { if (!o) setForm(null); }}>
         <DialogContent aria-describedby={undefined} className="max-h-[90vh] overflow-y-auto border-[#252e3a] bg-[#161c24] text-[#e2e8f0] sm:max-w-2xl">
-          <DialogHeader><DialogTitle>{form?.id ? 'Edit entry' : 'New site petty cash entry'}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{viewing ? 'Entry details' : form?.id ? 'Edit entry' : 'New site petty cash entry'}</DialogTitle></DialogHeader>
           {form && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`grid grid-cols-2 gap-3 ${viewing ? '[&_input]:placeholder:opacity-0' : ''}`}>
+              {/* Locks every field when viewing; documents stay outside so they can still be opened. */}
+              <fieldset disabled={viewing} className="contents">
               <div className="col-span-2 flex items-center justify-between rounded-lg border border-[#f5a623]/40 bg-[#f5a623]/5 px-3 py-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8899aa]">Voucher No</span>
                 <span className="flex items-baseline gap-2">
@@ -539,7 +554,7 @@ export default function FinSitePettyCash() {
                     {form.id ? form.voucherNo : !form.siteId ? 'SPC/…' : nextVoucher === 'unavailable' ? '—' : nextVoucher || '…'}
                   </span>
                   <span className="text-[10px] text-[#5a6878]">
-                    {form.id ? 'saved' : !form.siteId ? 'choose the site — each site has its own series' : nextVoucher === 'unavailable' ? 'assigned when you save' : 'next number · confirmed on save'}
+                    {form.transferNo ? `HO fund transfer ${form.transferNo}` : form.id ? 'saved' : !form.siteId ? 'choose the site — each site has its own series' : nextVoucher === 'unavailable' ? 'assigned when you save' : 'next number · confirmed on save'}
                   </span>
                 </span>
               </div>
@@ -550,23 +565,24 @@ export default function FinSitePettyCash() {
               </div>
               <div><label className={lbl}>Site * {onlySite && <span className="normal-case text-[#5a6878]">· from your login</span>}</label>
                 <select data-field="siteId" value={form.siteId} disabled={onlySite} onChange={e => setForm({ ...form, siteId: e.target.value, jobCode: '', referenceNo: form.jobCode ? '' : form.referenceNo })} onBlur={() => touch('siteId')} className={`${inp} ${onlySite ? 'opacity-70' : ''} ${fieldBorderError(showErr('siteId'))}`}>
-                  <option value="">Select site</option>{writableSites.map(s => <option key={s.id} value={String(s.id)}>{s.siteCode} — {s.name}</option>)}
+                  <option value="">Select site</option>{(viewing ? sites : writableSites).map(s => <option key={s.id} value={String(s.id)}>{s.siteCode} — {s.name}</option>)}
                 </select><FieldError message={showErr('siteId')} /></div>
               <div><label className={lbl}>Date *</label><input data-field="date" type="date" max={todayStr()} value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} onBlur={() => touch('date')} className={`${inp} ${fieldBorderError(showErr('date'))}`} /><FieldError message={showErr('date')} /></div>
               {form.type === SPENT && (
                 <div><label className={lbl}>Expense head *</label>
                   <select data-field="category" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} onBlur={() => touch('category')} className={`${inp} ${fieldBorderError(showErr('category'))}`}>
-                    <option value="">Select head</option>{EXPENSE_HEADS.map((h, i) => <option key={h} value={h}>{String(i + 2).padStart(2, '0')} · {h}</option>)}
+                    <option value="">{viewing ? '—' : 'Select head'}</option>{unlisted(form.category, EXPENSE_HEADS)}{EXPENSE_HEADS.map((h, i) => <option key={h} value={h}>{String(i + 2).padStart(2, '0')} · {h}</option>)}
                   </select><FieldError message={showErr('category')} /></div>
               )}
               <div><label className={lbl}>Job code {form.type === SPENT && form.siteId && jobs.some(j => String(j.siteId) === form.siteId) ? '*' : '(optional)'}</label>
                 <select data-field="jobCode" value={form.jobCode} onChange={e => pickJob(e.target.value)} onBlur={() => touch('jobCode')} className={`${inp} ${fieldBorderError(showErr('jobCode'))}`}>
-                  <option value="">{formJobs.length ? 'Select job' : form.siteId ? 'No jobs at this site' : 'No jobs at your sites'}</option>
+                  {unlisted(form.jobCode, formJobs.map(j => j.jobCode))}
+                  <option value="">{viewing ? '—' : formJobs.length ? 'Select job' : form.siteId ? 'No jobs at this site' : 'No jobs at your sites'}</option>
                   {formJobs.map(j => <option key={j.id} value={j.jobCode}>{j.jobCode}{form.siteId ? '' : ` · ${j.site?.siteCode ?? ''}`}{j.description ? ` — ${j.description}` : ''}</option>)}
                 </select><FieldError message={showErr('jobCode')} /></div>
               {(() => {
                 const m = form.jobCode ? jobMaster.get(form.jobCode) : undefined;
-                const site = writableSites.find(s => String(s.id) === form.siteId);
+                const site = sites.find(s => String(s.id) === form.siteId);
                 const fromParent = !m?.poNo && !!form.jobCode && !!form.referenceNo && form.referenceNo === parentPo(form.jobCode);
                 return <>
                   <div><label className={lbl}>PO No {m?.poNo && <span className="normal-case text-[#5a6878]">· from Job Master</span>}{fromParent && <span className="normal-case text-[#5a6878]">· from the parent job</span>}</label>
@@ -576,7 +592,7 @@ export default function FinSitePettyCash() {
                 </>;
               })()}
               <div><label className={lbl}>Payment mode *</label>
-                <select data-field="paymentMode" value={form.paymentMode} onChange={e => setForm({ ...form, paymentMode: e.target.value })} onBlur={() => touch('paymentMode')} className={`${inp} ${fieldBorderError(showErr('paymentMode'))}`}>{PAYMENT_MODES.map(m => <option key={m} value={m}>{m}</option>)}</select><FieldError message={showErr('paymentMode')} /></div>
+                <select data-field="paymentMode" value={form.paymentMode} onChange={e => setForm({ ...form, paymentMode: e.target.value })} onBlur={() => touch('paymentMode')} className={`${inp} ${fieldBorderError(showErr('paymentMode'))}`}>{viewing && !form.paymentMode && <option value="">—</option>}{unlisted(form.paymentMode, PAYMENT_MODES)}{PAYMENT_MODES.map(m => <option key={m} value={m}>{m}</option>)}</select><FieldError message={showErr('paymentMode')} /></div>
               <div><label className={lbl}>Amount (₹) *</label><input data-field="amount" type="number" min="0" step="0.01" inputMode="decimal" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} onBlur={() => touch('amount')} className={`${inp} ${fieldBorderError(showErr('amount'))}`} /><FieldError message={showErr('amount')} /></div>
               <div className="col-span-2"><label className={lbl}>{form.type === RECEIVED ? 'Received from *' : 'Paid to / purpose *'}</label>
                 <input data-field="description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} onBlur={() => touch('description')} placeholder={form.type === RECEIVED ? 'e.g. From site manager' : 'e.g. Worker name, or what was bought'} className={`${inp} ${fieldBorderError(showErr('description'))}`} /><FieldError message={showErr('description')} /></div>
@@ -584,21 +600,23 @@ export default function FinSitePettyCash() {
               {form.type === SPENT && form.category === 'Room Rent' && (
                 <div className="col-span-2 border-t border-[#252e3a] pt-4">
                   <h3 className="mb-4 text-[12px] font-semibold uppercase tracking-wider text-[#8899aa]">Room Rent Details</h3>
-                  <HouseRentForm
+                  {viewing && !Object.values(form.houseRent || {}).some(Boolean) ? <p className="text-[11px] text-[#5a6878]">No room details recorded on this entry</p> : <HouseRentForm
                     data={form.houseRent || {}}
                     onChange={(houseRent) => setForm({ ...form, houseRent })}
                     touched={houseRentTouched}
                     onTouch={(field) => setHouseRentTouched(t => t.includes(field) ? t : [...t, field])}
                     submitted={submitted}
-                  />
+                  />}
                 </div>
               )}
-              <div className="col-span-2"><CashAttachmentsField entryId={form.id} pending={docs} onPendingChange={setDocs} /></div>
+              </fieldset>
+              <div className="col-span-2"><CashAttachmentsField entryId={form.id} pending={docs} onPendingChange={setDocs} readOnly={viewing} /></div>
             </div>
           )}
           <DialogFooter>
-            <button onClick={() => setForm(null)} className="vc-btn-ghost">Cancel</button>
-            <button onClick={save} disabled={busy} className="vc-btn-primary flex items-center gap-1.5 disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />}{form?.id ? 'Save changes' : 'Save entry'}</button>
+            <button onClick={() => setForm(null)} className="vc-btn-ghost">{viewing ? 'Close' : 'Cancel'}</button>
+            {viewedEntry && canWrite(viewedEntry.site?.siteCode) && !viewedEntry.transferNo && <button onClick={() => openEdit(viewedEntry)} className="vc-btn-primary flex items-center gap-1.5"><Pencil size={13} />Edit</button>}
+            {!viewing && <button onClick={save} disabled={busy} className="vc-btn-primary flex items-center gap-1.5 disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />}{form?.id ? 'Save changes' : 'Save entry'}</button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

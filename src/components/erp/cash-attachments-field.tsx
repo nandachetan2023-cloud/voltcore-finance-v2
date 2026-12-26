@@ -44,12 +44,14 @@ export async function uploadCashAttachments(entryId: number, files: File[]): Pro
   return failed;
 }
 
-export function CashAttachmentsField({ entryId, pending, onPendingChange }: {
+export function CashAttachmentsField({ entryId, pending, onPendingChange, readOnly = false }: {
   entryId?: number;
   pending: File[];
   onPendingChange: (files: File[]) => void;
+  readOnly?: boolean; // list and open the saved documents only
 }) {
   const [saved, setSaved] = useState<CashAttachment[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -58,6 +60,7 @@ export function CashAttachmentsField({ entryId, pending, onPendingChange }: {
     try {
       const json = await send('GET', `?entryId=${entryId}`);
       setSaved(json.data || []);
+      setLoaded(true);
     } catch (e: any) {
       toast.error(e.message || 'Could not load documents');
     }
@@ -105,14 +108,14 @@ export function CashAttachmentsField({ entryId, pending, onPendingChange }: {
 
   return (
     <div>
-      <label className={lbl}>Supporting documents <span className="normal-case text-[#5a6878]">· bill, receipt or photo (PDF, image, Word, Excel · max 10 MB each)</span></label>
+      <label className={lbl}>Supporting documents {!readOnly && <span className="normal-case text-[#5a6878]">· bill, receipt or photo (PDF, image, Word, Excel · max 10 MB each)</span>}</label>
       <div className="space-y-1.5">
         {saved.map(a => (
           <div key={a.id} className={row}>
             <FileText size={13} className="shrink-0 text-[#f5a623]" />
             <a href={`/api/fin/cash-attachments?id=${a.id}`} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-[#00d4ff] hover:underline" title={a.fileName}>{a.fileName}</a>
             <span className="shrink-0 font-mono text-[#5a6878]">{kb(a.size)}</span>
-            <button type="button" title="Remove document" onClick={() => removeSaved(a.id)} className="rounded p-1 text-[#5a6878] hover:bg-[#ff3d3d]/10 hover:text-[#ff3d3d]"><Trash2 size={12} /></button>
+            {!readOnly && <button type="button" title="Remove document" onClick={() => removeSaved(a.id)} className="rounded p-1 text-[#5a6878] hover:bg-[#ff3d3d]/10 hover:text-[#ff3d3d]"><Trash2 size={12} /></button>}
           </div>
         ))}
         {pending.map((f, i) => (
@@ -124,7 +127,8 @@ export function CashAttachmentsField({ entryId, pending, onPendingChange }: {
           </div>
         ))}
         <FieldError message={error} />
-        {total < MAX_ATTACHMENTS_PER_ENTRY && (
+        {readOnly && loaded && saved.length === 0 && <p className="text-[11px] text-[#5a6878]">No documents attached</p>}
+        {!readOnly && total < MAX_ATTACHMENTS_PER_ENTRY && (
           <label className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#252e3a] px-3 py-2 text-[11px] text-[#8899aa] hover:border-[#f5a623] hover:text-[#f5a623] ${busy ? 'pointer-events-none opacity-50' : ''}`}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Paperclip size={13} />}
             {busy ? 'Uploading…' : 'Attach document'}
