@@ -17,6 +17,10 @@
  * Email convention: site.incharge<sitecode>@voltcore.in (lowercase, letters and digits only),
  * matching the existing SITE_INCHARGE_SITE004_USER_* naming.
  *
+ * It also makes sure the SITE_MGR role holds the petty cash permissions this needs
+ * (on some databases it did not, and managers could not accept cash). Missing ones
+ * are added; none are removed.
+ *
  * Passwords: generated once per login and appended to .env (git-ignored) as
  * SITE_INCHARGE_<SITE>_USER_EMAIL/PASSWORD. Re-runs reuse those.
  *
@@ -67,6 +71,8 @@ const unknown = ONLY.filter((c) => !SITES.some((s) => s.siteCode === c))
 if (unknown.length) throw new Error(`Not in this script's site list: ${unknown.join(', ')}`)
 const SELECTED = ONLY.length ? SITES.filter((s) => ONLY.includes(s.siteCode)) : SITES
 
+const SITE_MGR_PERMISSIONS = ['PETTYCASH_VIEW', 'PETTYCASH_CREATE', 'PETTYCASH_EDIT'] // accepting HO cash needs CREATE
+
 const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL! } } })
 const sadb = new SuperadminClient({ datasources: { db: { url: process.env.SUPERADMIN_DATABASE_URL! } } })
 
@@ -85,6 +91,11 @@ async function main() {
 
   const siteMgrRole = await db.finRole.findUnique({ where: { code: 'SITE_MGR' } })
   if (!siteMgrRole) throw new Error('FinRole SITE_MGR missing — run scripts/seed-fin-rbac.ts first.')
+
+  const permissions = await db.finPermission.findMany({ where: { code: { in: SITE_MGR_PERMISSIONS } }, select: { id: true } })
+  if (permissions.length !== SITE_MGR_PERMISSIONS.length) throw new Error('Petty cash permissions missing — run scripts/seed-fin-rbac.ts first.')
+  const granted = await db.finRolePermission.createMany({ data: permissions.map((p) => ({ roleId: siteMgrRole.id, permissionId: p.id })), skipDuplicates: true })
+  if (granted.count) console.log(`Added ${granted.count} missing petty cash permission(s) to the Site Manager role`)
 
   const orgRole = await sadb.orgRole.upsert({
     where: { tenantId_name: { tenantId: tenant.id, name: ORG_ROLE_NAME } },
