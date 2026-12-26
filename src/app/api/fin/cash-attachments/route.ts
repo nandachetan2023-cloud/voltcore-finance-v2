@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
+import { siteCashSites } from '@/lib/cash-book'
 import { assertPermission, getPermittedSiteScope, hasAllSitesPermission, isTenantAdmin } from '@/lib/fin-rbac'
 import {
   MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_ENTRY, attachmentMimeFor, isInlineMime,
@@ -31,16 +32,6 @@ async function loadEntry(pdb: any, entryId: number): Promise<EntryBook | null> {
   })
 }
 
-/** The site codes a user may act on as Site Manager (their SITE_MGR role), or 'all'. */
-async function siteManagerScope(pdb: any, email: string): Promise<'all' | string[]> {
-  const rows = await pdb.finUserRole.findMany({
-    where: { userEmail: email, isActive: true, role: { code: 'SITE_MGR', isActive: true } },
-    select: { siteCode: true },
-  })
-  if (rows.some((r: any) => !r.siteCode)) return 'all'
-  return rows.map((r: any) => r.siteCode)
-}
-
 /** Returns an error response when the user may not view this entry's documents. */
 async function denyRead(pdb: any, request: NextRequest, actor: string, entry: EntryBook) {
   const denied = await assertPermission(pdb, actor, 'PETTYCASH_VIEW', { request, module: MODULE })
@@ -70,7 +61,7 @@ async function denyWrite(pdb: any, request: NextRequest, actor: string, entry: E
   const siteCode = entry.book.site?.siteCode ?? null
   const denied = await assertPermission(pdb, actor, 'PETTYCASH_EDIT', { request, module: MODULE, siteCode, entityId: String(entry.id) })
   if (!denied.allowed) return fail(denied.reason || 'Not allowed', 403)
-  const sites = await siteManagerScope(pdb, actor)
+  const sites = await siteCashSites(pdb, actor)
   if (sites !== 'all' && !(siteCode && sites.includes(siteCode))) {
     return fail(`Only the Site Manager of ${siteCode || 'this site'} can add or remove its petty cash documents`, 403)
   }

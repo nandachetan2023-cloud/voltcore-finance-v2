@@ -14,7 +14,7 @@
 import type { NextRequest } from 'next/server'
 import { nextPrefixedCode } from './auto-number'
 import { hasAllSitesPermission, isTenantAdmin } from './fin-rbac'
-import { hoBook, headId } from './cash-book'
+import { FINANCE_SIDE_ROLES, hoBook, headId } from './cash-book'
 import { RECEIPT_HEAD } from './site-petty-cash'
 import { emitNotification, inr } from './notification-bus'
 
@@ -175,10 +175,16 @@ export async function siteManagersBySite(db: any): Promise<{ bySite: Map<string,
     where: { isActive: true, role: { code: 'SITE_MGR', isActive: true } },
     select: { userEmail: true, siteCode: true },
   })
+  // Finance-side users cannot accept site cash even with a Site Manager role (siteCashSites).
+  const finance = new Set((await db.finUserRole.findMany({
+    where: { isActive: true, role: { code: { in: FINANCE_SIDE_ROLES }, isActive: true } },
+    select: { userEmail: true },
+  })).map((r: any) => String(r.userEmail).toLowerCase()))
   const bySite = new Map<string, string[]>()
   const allSites: string[] = []
   for (const r of rows) {
     const email = String(r.userEmail).toLowerCase()
+    if (finance.has(email)) continue
     if (!r.siteCode) { if (!allSites.includes(email)) allSites.push(email); continue }
     const list = bySite.get(r.siteCode) ?? []
     if (!list.includes(email)) list.push(email)

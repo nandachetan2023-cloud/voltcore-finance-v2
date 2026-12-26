@@ -136,3 +136,20 @@ export async function siteManagerSites(db: any, email: string): Promise<'all' | 
   if (rows.some((r: any) => !r.siteCode)) return 'all'
   return rows.map((r: any) => r.siteCode)
 }
+
+/** Finance-side roles: they fund the sites, so they never also keep a site's cash book. */
+export const FINANCE_SIDE_ROLES = ['FINANCE_MGR', 'DIRECTOR']
+
+/**
+ * The sites whose petty cash this user may write to or accept allocations for:
+ * their Site Manager sites, or none when they also hold a Finance-side role.
+ * Being given SITE_MGR as well does not lift that separation.
+ */
+export async function siteCashSites(db: any, email: string): Promise<'all' | string[]> {
+  if (!email) return []
+  const finance = await db.finUserRole.findFirst({
+    where: { userEmail: email, isActive: true, role: { code: { in: FINANCE_SIDE_ROLES }, isActive: true } },
+    select: { id: true },
+  })
+  return finance ? [] : siteManagerSites(db, email)
+}

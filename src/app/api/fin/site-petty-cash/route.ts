@@ -3,7 +3,7 @@ import { getDbForRequest } from '@/lib/db'
 import { assertPermission, getPermittedSiteScope } from '@/lib/fin-rbac'
 import { lockedMessage, nextSiteVoucher, transferNoOf } from '@/lib/cash-transfer'
 import { RECEIVED, ROOM_RENT_HEAD, checkEntry, checkRoomRent, withRunningBalance } from '@/lib/site-petty-cash'
-import { siteBook, headId, jobRef, poRef, siteManagerSites, ENTRY_INCLUDE, flatten } from '@/lib/cash-book'
+import { siteBook, headId, jobRef, poRef, siteCashSites, ENTRY_INCLUDE, flatten } from '@/lib/cash-book'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +19,7 @@ async function siteBalance(pdb: any, siteId: number): Promise<number> {
   const book = await pdb.finCashBook.findUnique({ where: { siteId }, select: { openingBalance: true } })
   return Math.round(((book?.openingBalance ?? 0) + sum(RECEIVED) - sums.filter((s: any) => s.type !== RECEIVED).reduce((t: number, s: any) => t + (s._sum.amount ?? 0), 0)) * 100) / 100
 }
-const entrySites = siteManagerSites
+const entrySites = siteCashSites
 async function denyUnlessSiteManager(pdb: any, request: NextRequest, email: string, permission: string, siteCode: string | null, entityId?: string) {
   const denied = await assertPermission(pdb, email, permission, { request, module: MODULE, siteCode, entityId })
   if (!denied.allowed) return fail(denied.reason || 'Not allowed', 403)

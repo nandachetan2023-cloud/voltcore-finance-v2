@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { assertPermission, getPermittedSiteScope, hasAllSitesPermission, isTenantAdmin } from '@/lib/fin-rbac'
-import { siteManagerSites } from '@/lib/cash-book'
+import { siteCashSites } from '@/lib/cash-book'
 import { MAX_AMOUNT, TEXT_MAX } from '@/lib/field-rules'
 import { emitNotification, FIN_TEAM, inr } from '@/lib/notification-bus'
 import {
@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
       }),
       books,
       canAllocate,
-      decideSites: await siteManagerSites(pdb, actor),
+      decideSites: await siteCashSites(pdb, actor),
     })
   } catch (error) {
     console.error('Error fetching fund transfers:', error)
@@ -147,7 +147,7 @@ export async function PATCH(request: NextRequest) {
     // accept / reject
     const siteCode = t.siteCode
     const denied = await assertPermission(pdb, actor, 'PETTYCASH_CREATE', { request, module: MODULE, siteCode, entityId: t.transferNo })
-    const sites = await siteManagerSites(pdb, actor)
+    const sites = await siteCashSites(pdb, actor)
     if (sites !== 'all' && !(siteCode && sites.includes(siteCode))) {
       return fail(`Only the Site Manager of ${siteCode || 'this site'} can accept or reject its allocations — you are signed in as ${actor || 'an unknown user'}`, 403)
     }
