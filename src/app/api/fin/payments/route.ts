@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
     }
 
     // RBAC: making an outgoing payment requires AP_CREATE authority.
-    const actorEmail = body.actor || request.headers.get('x-actor-email') || ''
+    const actorEmail = request.headers.get('x-actor-email') || body.actor || ''
     const denied = await assertPermission(pdb, (actorEmail || '').trim(), 'AP_CREATE', { request, module: 'AP', siteCode: null })
     if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Not allowed' }, { status: 403 })
 

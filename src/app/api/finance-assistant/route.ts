@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const result = await run(request, {
       text: body.text ?? '',
-      userEmail: body.userEmail ?? '',
+      userEmail: request.cookies.get('erp_user_email')?.value ?? '',
       moduleId: body.moduleId ?? '',
       context: body.context,
     })

@@ -202,7 +202,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
         finYear: deriveFinYear(po.date),
         amount: po.totalAmount,
         link: 'fin-purchase-orders',
-        actorEmail: body.actor || request.headers.get('x-actor-email') || null,
+        actorEmail: request.headers.get('x-actor-email') || body.actor || null,
         recipients: FIN_TEAM(site.siteCode),
       })
     }

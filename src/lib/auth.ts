@@ -21,9 +21,37 @@ export interface AuthUser {
   onboardingStatus?: string // none | pending | submitted | approved
 }
 
+/**
+ * A tenant user's role and the modules they may use. The signed-in user's access
+ * is worked out here both at login and on every request (src/lib/session-user.ts).
+ */
+export async function resolveAccess(user: {
+  allowedModules: string; orgRoleId: string | null; createdBySuperadmin: boolean; tenant: unknown
+}): Promise<{ modules: string; orgRoleName?: string; role: UserRole }> {
+  // An assigned OrgRole is authoritative; otherwise the user's own field applies.
+  let modules = user.allowedModules
+  let orgRoleName: string | undefined
+  if (user.orgRoleId) {
+    const orgRole = await superadminDb.orgRole.findUnique({
+      where: { id: user.orgRoleId },
+      select: { moduleAccess: true, name: true },
+    })
+    if (orgRole) {
+      modules = orgRole.moduleAccess
+      orgRoleName = orgRole.name
+    }
+  }
+  // The tenant-wide cap set by the superadmin is an absolute ceiling, even for
+  // full admins: effective = intersection(role access, tenant cap).
+  modules = intersectAccess(modules, (user.tenant as { enabledModules?: string }).enabledModules || 'all')
+  // Full access, or a user the superadmin created = admin; anyone else is restricted ("demo").
+  return { modules, orgRoleName, role: modules === 'all' || user.createdBySuperadmin ? 'admin' : 'demo' }
+}
+
 // ── Authenticate against superadmin DB ──────────────────────────
 export async function authenticateUser(email: string, password: string): Promise<{
   user: AuthUser | null
+  passwordHash?: string // for the session token; never sent to the browser
   error?: string
 }> {
   // 1. Check if it's the superadmin login
@@ -46,6 +74,7 @@ export async function authenticateUser(email: string, password: string): Promise
             dbUrl: '',
             allowedModules: 'all',
           },
+          passwordHash: sa.password,
         }
       }
     }
@@ -82,27 +111,7 @@ export async function authenticateUser(email: string, password: string): Promise
           data: { lastActiveAt: new Date() },
         })
 
-        // Resolve allowedModules:
-        // 1. If user has an orgRoleId, the role's moduleAccess is authoritative
-        // 2. Otherwise fall back to the user's own allowedModules field
-        let modules = tenantUser.allowedModules
-        let orgRoleName: string | undefined
-        if (tenantUser.orgRoleId) {
-          const orgRole = await superadminDb.orgRole.findUnique({
-            where: { id: tenantUser.orgRoleId },
-            select: { moduleAccess: true, name: true },
-          })
-          if (orgRole) {
-            modules = orgRole.moduleAccess
-            orgRoleName = orgRole.name
-          }
-        }
-
-        // 3. Apply the tenant-wide module cap set by the superadmin. This is an
-        //    absolute ceiling — even full-admin users only get what the tenant
-        //    is licensed for. effective = intersection(role access, tenant cap).
-        const tenantCap = (tenantUser.tenant as any).enabledModules || 'all'
-        modules = intersectAccess(modules, tenantCap)
+        const { modules, orgRoleName, role } = await resolveAccess(tenantUser)
 
         // Fetch employee code if linked
         let employeeCode: string | undefined
@@ -117,13 +126,6 @@ export async function authenticateUser(email: string, password: string): Promise
             if (emp) employeeCode = emp.employeeCode
           } catch {}
         }
-
-        // Determine role:
-        // - "all" modules = full admin
-        // - specific modules but user was created by superadmin = admin with limited modules
-        // - specific modules, regular tenant user = demo (restricted)
-        // createdBySuperadmin flag means the superadmin explicitly granted this user admin-level role
-        const role: UserRole = (modules === 'all' || tenantUser.createdBySuperadmin) ? 'admin' : 'demo'
 
         return {
           user: {
@@ -142,6 +144,7 @@ export async function authenticateUser(email: string, password: string): Promise
             employeeCode,
             onboardingStatus: (tenantUser as any).onboardingStatus || 'none',
           },
+          passwordHash: tenantUser.password,
         }
       }
     }

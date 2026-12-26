@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateUser } from '@/lib/auth'
+import { SessionConfigError, startSession, startSuperadminSession } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { user, error } = await authenticateUser(email, password)
+    const { user, passwordHash, error } = await authenticateUser(email, password)
 
     if (!user) {
       return NextResponse.json(
@@ -33,58 +34,23 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const response = NextResponse.json({ success: true, user })
-
-    // Session cookies — no maxAge means they expire when browser is closed.
-    // Client-side inactivity timer handles the 30-minute auto-logout.
-    const cookieOpts = {
-      httpOnly: true,
-      sameSite: 'lax' as const,
-      path: '/',
-      // No maxAge → session cookie → cleared on browser close
-    }
-
-    // JS-readable session marker (NOT httpOnly). Like the others it's a session
-    // cookie, so a full browser close clears it. The client checks for it on load
-    // and, if it's gone while localStorage still holds the user, forces a logout —
-    // this is what actually sends a returning user back to the login screen.
-    response.cookies.set('erp_session', '1', { sameSite: 'lax', path: '/' })
-
-    // Role cookie (superadmin | admin | demo)
-    response.cookies.set('erp_user_role', user.role, cookieOpts)
-
-    // Tenant DB URL cookie (empty for superadmin)
-    if (user.dbUrl) {
-      response.cookies.set('erp_tenant_db', encodeURIComponent(user.dbUrl), cookieOpts)
-    } else {
-      response.cookies.delete('erp_tenant_db')
-    }
-
-    // Tenant ID cookie (for biometric and other superadmin-DB lookups)
-    if (user.tenantId) {
-      response.cookies.set('erp_tenant_id', user.tenantId, cookieOpts)
-    } else {
-      response.cookies.delete('erp_tenant_id')
-    }
-
-    // Allowed modules cookie (for frontend store)
-    response.cookies.set('erp_allowed_modules', user.allowedModules, cookieOpts)
-
-    // User email cookie (for notification lookup)
-    response.cookies.set('erp_user_email', user.email, cookieOpts)
-
-    // Employee ID cookie (for self-service modules)
-    if (user.employeeId) {
-      response.cookies.set('erp_employee_id', String(user.employeeId), cookieOpts)
-    } else {
-      response.cookies.delete('erp_employee_id')
-    }
+    // The database URL holds the database password: it stays on the server.
+    const { dbUrl: _dbUrl, ...publicUser } = user
+    const response = NextResponse.json({ success: true, user: publicUser })
+    if (user.role === 'superadmin') startSuperadminSession(request, response, user.id, passwordHash!)
+    else startSession(request, response, user.id, passwordHash!)
 
     return response
   } catch (error: any) {
     console.error('Login error:', error)
     
     // Return specific error messages for common issues
+    if (error instanceof SessionConfigError) {
+      return NextResponse.json(
+        { success: false, error: 'The server is not set up for sign-in: SESSION_SECRET is missing' },
+        { status: 500 }
+      )
+    }
     if (error.code === 'P2021') {
       return NextResponse.json(
         { success: false, error: 'Database not configured. Please run database migrations.' },

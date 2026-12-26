@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const pdb = getDbForRequest(request)
-    const actor = body.actor || request.headers.get('x-actor-email') || ''
+    const actor = request.headers.get('x-actor-email') || body.actor || ''
     const denied = await assertPermission(pdb, actor, 'GL_APPROVE', { request, module: 'GL', entityId: 'depreciation-run' })
     if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Only finance approvers can post depreciation' }, { status: 403 })
 

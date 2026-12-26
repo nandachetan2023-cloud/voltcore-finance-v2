@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
   },
   // Experimental features for better performance
   experimental: {
+    // src/proxy.ts makes Next buffer request bodies, cut off at 10 MB by default:
+    // too small for a 10 MB attachment plus its form fields.
+    proxyClientMaxBodySize: '50mb',
     // Tree-shake heavy barrel packages so each lazy-loaded module only pulls the
     // icons/components/helpers it actually uses (smaller per-route JS chunks).
     optimizePackageImports: [

@@ -6,7 +6,7 @@ import { parseTemplateLines, templateTotals } from '@/lib/fin-recurring'
 export const dynamic = 'force-dynamic'
 
 const VOUCHER_TYPES = ['Journal', 'Payment', 'Receipt', 'Contra']
-const actorOf = (request: NextRequest, body?: { actor?: string }) => body?.actor || request.headers.get('x-actor-email') || ''
+const actorOf = (request: NextRequest, body?: { actor?: string }) => request.headers.get('x-actor-email') || body?.actor || ''
 
 async function validate(pdb: any, body: any, selfId?: number) {
   const name = String(body.name ?? '').trim().replace(/\s+/g, ' ')

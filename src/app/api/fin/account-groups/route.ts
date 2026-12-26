@@ -6,7 +6,7 @@ import { PRIMARY_GROUPS, TALLY_TREE, canonicalGroupName, isBuiltinGroup, natureO
 export const dynamic = 'force-dynamic'
 
 const actorOf = (request: NextRequest, body?: { actor?: string }) =>
-  body?.actor || request.headers.get('x-actor-email') || ''
+  request.headers.get('x-actor-email') || body?.actor || ''
 
 function cleanName(v: unknown): string {
   return String(v ?? '').trim().replace(/\s+/g, ' ')

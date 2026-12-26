@@ -46,7 +46,7 @@ export async function PUT(request: NextRequest) {
   try {
     const body = await request.json()
     const pdb = getDbForRequest(request)
-    const actor = body.actor || request.headers.get('x-actor-email') || ''
+    const actor = request.headers.get('x-actor-email') || body.actor || ''
     const returnType = String(body.returnType || '')
     const period = String(body.period || '')
     const status = String(body.status || '')

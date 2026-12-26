@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDbForRequest } from '@/lib/db'
 import { requireFinPermission } from '@/lib/fin-rbac'
+import { SESSION_COOKIE } from '@/lib/session'
 import { deriveFinYear } from '@/lib/tally-xml'
 
 export const dynamic = 'force-dynamic'
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
     const baseUrl = request.nextUrl.origin
     const exportRes = await fetch(`${baseUrl}/api/fin/tally-export`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-actor-email': request.headers.get('x-actor-email') || 'system@auto' },
+      headers: { 'Content-Type': 'application/json', Cookie: `${SESSION_COOKIE}=${request.cookies.get(SESSION_COOKIE)?.value ?? ''}` },
       body: JSON.stringify({
         companyName,
         finYear,

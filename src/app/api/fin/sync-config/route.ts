@@ -108,13 +108,7 @@ export async function POST(request: NextRequest) {
         update: { value: mode, label: mode === 'sample' ? 'Sample Data' : 'Actual Data' },
         create: { key: 'db_mode', value: mode, label: mode === 'sample' ? 'Sample Data' : 'Actual Data', group: 'database', updatedAt: new Date() },
       })
-      const res = NextResponse.json({ success: true, data: { mode } })
-      res.cookies.set('erp_user_role', mode === 'sample' ? 'demo' : 'admin', {
-        path: '/',
-        maxAge: 60 * 60 * 24 * 365,
-        httpOnly: false,
-      })
-      return res
+      return NextResponse.json({ success: true, data: { mode } })
     }
 
     return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 })

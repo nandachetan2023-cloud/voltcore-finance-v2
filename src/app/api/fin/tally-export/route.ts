@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
 
     const pdb = getDbForRequest(request)
     // RBAC: Export requires GL_CREATE or AR_CREATE/AP_CREATE - Finance Head or higher
-    const actor = body.actor || request.headers.get('x-actor-email') || ''
+    const actor = request.headers.get('x-actor-email') || body.actor || ''
     const denied = await assertPermission(pdb, actor, 'GL_CREATE', { request, module: 'GL' } as any)
     if (!denied.allowed) {
       // Fallback: try AR_CREATE if GL fails (for sales-only export)

@@ -211,7 +211,7 @@ export async function POST(request: NextRequest) {
     createData.costCenter = String(createData.costCenter || '').trim() || null
     createData.department = String(createData.department || '').trim() || null
     createData.projectManager = String(createData.projectManager || '').trim() || null
-    createData.createdBy = request.cookies.get('erp_user_email')?.value || body.actor || request.headers.get('x-actor-email') || null
+    createData.createdBy = request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || body.actor || null
     const amount = Number(createData.amount)
     if (!createData.taxCodeId && Number(createData.tax) > 0) {
       return NextResponse.json({ success: false, error: 'Select an approved GST tax code; GST rates are never assumed' }, { status: 400 })
@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
       finYear: deriveFinYear(record.dueDate),
       amount: record.totalAmount,
       link: 'accounts-payable',
-      actorEmail: body.actor || null,
+      actorEmail: request.headers.get('x-actor-email') || null,
       recipients: FIN_TEAM(site?.siteCode),
     })
 
@@ -284,7 +284,7 @@ export async function PUT(request: NextRequest) {
       const pdb = getDbForRequest(request)
       const bill = await pdb.accountsPayable.findUnique({ where: { id: Number(id) } })
       if (!bill) return NextResponse.json({ success: false, error: 'AP bill not found' }, { status: 404 })
-      const actor = request.cookies.get('erp_user_email')?.value || body.actor || request.headers.get('x-actor-email') || ''
+      const actor = request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || body.actor || ''
       const denied = await assertPermission(pdb, actor, 'AP_APPROVE', { request, module: 'AP', entityId: String(id), siteCode: bill.siteId ? (await pdb.finSite.findUnique({ where: { id: bill.siteId }, select: { siteCode: true } }))?.siteCode : null })
       if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Not allowed to approve AP bills' }, { status: 403 })
       if (bill.status !== 'Pending') return NextResponse.json({ success: false, error: 'Only submitted AP bills can be approved' }, { status: 409 })
@@ -303,7 +303,7 @@ export async function PUT(request: NextRequest) {
       const pdb = getDbForRequest(request)
       const bill = await pdb.accountsPayable.findUnique({ where: { id: Number(id) }, include: { taxCode: true } })
       if (!bill) return NextResponse.json({ success: false, error: 'AP bill not found' }, { status: 404 })
-      const actor = request.cookies.get('erp_user_email')?.value || body.actor || request.headers.get('x-actor-email') || ''
+      const actor = request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || body.actor || ''
       const denied = await assertPermission(pdb, actor, 'AP_APPROVE', { request, module: 'AP', entityId: String(id) })
       if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Not allowed to review ITC' }, { status: 403 })
       if (!['Approved', 'Partially Paid', 'Paid'].includes(bill.status)) {
@@ -337,7 +337,7 @@ export async function PUT(request: NextRequest) {
       const pdb = getDbForRequest(request)
       const bill = await pdb.accountsPayable.findUnique({ where: { id: Number(id) } })
       if (!bill) return NextResponse.json({ success: false, error: 'AP bill not found' }, { status: 404 })
-      const actor = request.cookies.get('erp_user_email')?.value || body.actor || request.headers.get('x-actor-email') || ''
+      const actor = request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || body.actor || ''
       const denied = await assertPermission(pdb, actor, 'AP_EDIT', { request, module: 'AP', entityId: String(id) })
       if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Not allowed to edit AP bills' }, { status: 403 })
       let poId: number | null = null
@@ -453,7 +453,7 @@ export async function PUT(request: NextRequest) {
         finYear: deriveFinYear(record.dueDate),
         amount: record.totalAmount,
         link: 'accounts-payable',
-        actorEmail: body.actor || null,
+        actorEmail: request.headers.get('x-actor-email') || null,
         recipients: FIN_TEAM(site?.siteCode),
       })
     }

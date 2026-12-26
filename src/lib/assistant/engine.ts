@@ -15,6 +15,7 @@
 
 import { NextRequest } from 'next/server';
 import { getDbForRequest } from '@/lib/db';
+import { SESSION_COOKIE } from '@/lib/session';
 import { FORMS } from './forms';
 import type { AssistantRequest, AssistantResult, BuildContext, FieldDef, FormDef } from './types';
 import { parseAmount, parseDate } from './parser';
@@ -233,7 +234,9 @@ export async function run(request: NextRequest, req: AssistantRequest): Promise<
 
   const pdb = getDbForRequest(request);
   const origin = new URL(request.url).origin;
-  const cookieHeader = request.headers.get('cookie') || '';
+  // Only the session goes along: the endpoint called works out the identity again.
+  const session = request.cookies.get(SESSION_COOKIE)?.value;
+  const cookieHeader = session ? `${SESSION_COOKIE}=${session}` : '';
 
   const ctx: BuildContext & { count: (m: string) => Promise<number>; lookupInvoice: (no: string) => Promise<any>; countPartiesByType: (partyType: string) => Promise<number> } = {
     form,

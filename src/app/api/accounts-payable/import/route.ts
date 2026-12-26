@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   try {
     const pdb = getDbForRequest(request)
     const body = await request.json()
-    const denied = await assertPermission(pdb, body?.actor || request.headers.get('x-actor-email') || '', 'AP_CREATE', { request, module: 'AP', entityId: 'import' })
+    const denied = await assertPermission(pdb, request.headers.get('x-actor-email') || body?.actor || '', 'AP_CREATE', { request, module: 'AP', entityId: 'import' })
     if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Not allowed to import purchase bills' }, { status: 403 })
     const records: ImportRecord[] = Array.isArray(body?.records) ? body.records : []
 

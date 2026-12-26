@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
     const db = getDbForRequest(request)
     const site = await db.finSite.findUnique({ where: { id: siteId }, select: { siteCode: true } })
     if (!site) return NextResponse.json({ success: false, error: 'Site not found' }, { status: 404 })
-    const actor = String(body.actor || '')
+    const actor = request.headers.get('x-actor-email') || String(body.actor || '')
     const denied = await assertPermission(db, actor, 'INVENTORY_CREATE', { request, module: 'Inventory', siteCode: site.siteCode })
     if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Not allowed to save store checklists' }, { status: 403 })
 

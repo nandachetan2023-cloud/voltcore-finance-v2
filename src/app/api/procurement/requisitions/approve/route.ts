@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     if (!action) return NextResponse.json({ success: false, error: 'action is required' }, { status: 400 })
     // Identity comes from the login session; body/header are only a fallback
     // for server-side tooling that has no session cookie.
-    const actor = (request.cookies.get('erp_user_email')?.value || body.actor || request.headers.get('x-actor-email') || '').trim()
+    const actor = (request.cookies.get('erp_user_email')?.value || request.headers.get('x-actor-email') || body.actor || '').trim()
     if (!actor) return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401 })
     const same = (a?: string | null) => !!a && a.trim().toLowerCase() === actor.toLowerCase()
 

@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}))
     const pdb = getDbForRequest(request)
-    const actor = body.actor || request.headers.get('x-actor-email') || ''
+    const actor = request.headers.get('x-actor-email') || body.actor || ''
     const denied = await assertPermission(pdb, actor, 'GL_CREATE', { request, module: 'GL', entityId: 'recurring-run' })
     if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Not allowed to generate journals' }, { status: 403 })
     const result = await runDueRecurringJournals(pdb, { scheduleId: body.scheduleId ? Number(body.scheduleId) : undefined, actor })

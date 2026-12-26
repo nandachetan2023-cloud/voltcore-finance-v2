@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
       finYear: deriveFinYear(record.date),
       amount: record.amount,
       link: 'fin-credit-notes',
-      actorEmail: body.actor || null,
+      actorEmail: request.headers.get('x-actor-email') || null,
       recipients: FIN_TEAM(site?.siteCode),
     })
     return NextResponse.json({ success: true, data: record }, { status: 201 })

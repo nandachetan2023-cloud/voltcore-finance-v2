@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 
 const CATEGORIES = ['Land', 'Buildings', 'Plant & Machinery', 'Vehicles', 'Furniture & Fixtures', 'Office Equipment', 'Computers & IT', 'Tools & Equipment', 'Other']
 const METHODS = ['Straight Line', 'Double Declining']
-const actorOf = (request: NextRequest, body?: { actor?: string }) => body?.actor || request.headers.get('x-actor-email') || ''
+const actorOf = (request: NextRequest, body?: { actor?: string }) => request.headers.get('x-actor-email') || body?.actor || ''
 const r2 = (v: number) => Math.round(v * 100) / 100
 
 function shape(a: any) {

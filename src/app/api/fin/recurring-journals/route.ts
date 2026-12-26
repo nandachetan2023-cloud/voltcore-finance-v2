@@ -7,7 +7,7 @@ import { toISODate } from '@/lib/iso-date'
 
 export const dynamic = 'force-dynamic'
 
-const actorOf = (request: NextRequest, body?: { actor?: string }) => body?.actor || request.headers.get('x-actor-email') || ''
+const actorOf = (request: NextRequest, body?: { actor?: string }) => request.headers.get('x-actor-email') || body?.actor || ''
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
 
 export async function GET(request: NextRequest) {

@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const pdb = getDbForRequest(request)
-    const actor = body.actor || request.headers.get('x-actor-email') || ''
+    const actor = request.headers.get('x-actor-email') || body.actor || ''
 
     if (body.action === 'reverse') return reverse(request, pdb, actor, body)
 

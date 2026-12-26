@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { superadminDb } from '@/lib/superadmin-db'
 import bcrypt from 'bcryptjs'
-import { SUPERADMIN_COOKIE, getSuperadmin } from '@/lib/superadmin-guard'
+import { getSuperadmin } from '@/lib/superadmin-guard'
+import { SUPERADMIN_COOKIE, startSuperadminSession } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,8 +28,7 @@ export async function POST(request: NextRequest) {
       user: { id: sa.id, name: sa.name, email: sa.email, role: 'superadmin' },
     })
 
-    const opts = { httpOnly: true, sameSite: 'lax' as const, path: '/', maxAge: 60 * 60 * 24 }
-    response.cookies.set(SUPERADMIN_COOKIE, sa.id, opts)
+    startSuperadminSession(request, response, sa.id, sa.password)
 
     return response
   } catch (e) {

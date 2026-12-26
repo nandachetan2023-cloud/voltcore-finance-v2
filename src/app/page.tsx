@@ -21,12 +21,12 @@ export default function ERPPage() {
     const id = requestAnimationFrame(() => {
       let authUser = localStorage.getItem('erp_auth_user');
 
-      // Session validity: the server sets a non-httpOnly `erp_session` marker that,
+      // Session validity: the server sets a non-httpOnly `erp_signed_in` marker that,
       // like the httpOnly auth cookies, is cleared when the browser is fully closed.
       // If localStorage still remembers the user but that cookie is gone, the session
       // cookies are gone too — so drop the stale localStorage and fall through to the
       // login screen instead of showing a logged-in shell whose API calls have no session.
-      const hasSessionCookie = document.cookie.split('; ').some(c => c.startsWith('erp_session='));
+      const hasSessionCookie = document.cookie.split('; ').some(c => c.startsWith('erp_signed_in='));
       if (authUser && !hasSessionCookie) {
         localStorage.removeItem('erp_auth_user');
         localStorage.removeItem('erp_employee_id');
@@ -85,6 +85,7 @@ export default function ERPPage() {
         return true;
       }
 
+      if (response.status >= 500) toast.error(data.error || 'Login failed. Please try again.');
       return false;
     } catch (error) {
       console.error('Login error:', error);
@@ -119,6 +120,25 @@ export default function ERPPage() {
       localStorage.setItem('erp_auth_user', JSON.stringify(user));
     }
   };
+
+  // ── Session ended on the server (expired, password changed, login disabled) ──
+  // Every screen fetches on its own, so watch for the gate's answer in one place.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const original = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await original(...args);
+      if (response.status === 401 && response.headers.get('x-session-ended')) {
+        localStorage.removeItem('erp_auth_user');
+        localStorage.removeItem('erp_employee_id');
+        clearTenantBrandingCache();
+        setIsAuthenticated(false);
+        toast.error('Your session has ended. Please sign in again.', { id: 'session-ended' });
+      }
+      return response;
+    };
+    return () => { window.fetch = original; };
+  }, [isAuthenticated]);
 
   // ── Idle auto-logout (30 min inactivity) ──────────────────────
   const { showWarning, secondsLeft, stayLoggedIn } = useIdleLogout({

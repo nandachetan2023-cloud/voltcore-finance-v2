@@ -9,18 +9,12 @@ export const dynamic = 'force-dynamic'
 /**
  * Link the logged-in account to an employee record (for My Portal).
  *
- * The self-service screens find "me" through the erp_employee_id cookie, which
- * is set at login. Two things leave it missing:
- *   1. The login was linked after this session started — GET repairs the
- *      session from TenantUser.employeeId, no re-login needed.
- *   2. The login isn't linked at all — a tenant admin may link their own login
- *      to an unclaimed employee, or create their employee profile (POST).
- *      Everyone else is told to ask an administrator.
- *
- * Identity comes only from the httpOnly session cookies set at login.
+ * The self-service screens find "me" through erp_employee_id, which src/proxy.ts
+ * fills from TenantUser.employeeId on every request, so a new link works at once.
+ * When the login isn't linked, a tenant admin may link their own login to an
+ * unclaimed employee, or create their employee profile (POST). Everyone else is
+ * told to ask an administrator.
  */
-
-const COOKIE_OPTS = { httpOnly: true, sameSite: 'lax' as const, path: '/' }
 
 function session(request: NextRequest) {
   const email = request.cookies.get('erp_user_email')?.value || ''
@@ -29,9 +23,7 @@ function session(request: NextRequest) {
 }
 
 const linkedResponse = (employeeId: number, extra: Record<string, unknown> = {}) => {
-  const res = NextResponse.json({ success: true, data: { linked: true, employeeId, ...extra } })
-  res.cookies.set('erp_employee_id', String(employeeId), COOKIE_OPTS)
-  return res
+  return NextResponse.json({ success: true, data: { linked: true, employeeId, ...extra } })
 }
 
 /** Employee ids already claimed by another login of this tenant. */

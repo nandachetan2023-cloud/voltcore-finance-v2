@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 import { NextRequest } from 'next/server'
+import { unseal } from '@/lib/session'
 
 // ── Singleton cache keyed by DB URL ─────────────────────────────
 // One PrismaClient (and one connection pool) per distinct DB URL, reused across
@@ -41,11 +42,13 @@ const DEMO_DB_URL = process.env.DEMO_DATABASE_URL || DB_URL
 export const db = getClientForUrl(DB_URL)
 export const demoDb = getClientForUrl(DEMO_DB_URL)
 
-// ── Get DB from a request (reads erp_tenant_db cookie) ──────────
+// ── Get DB from a request ───────────────────────────────────────
+// erp_tenant_db is set by src/proxy.ts from the signed-in user's tenant and is
+// encrypted: a value from anywhere else throws rather than opening a database.
 export function getDbForRequest(request: NextRequest): PrismaClient {
   const tenantDbUrl = request.cookies.get('erp_tenant_db')?.value
   if (tenantDbUrl) {
-    return getClientForUrl(decodeURIComponent(tenantDbUrl))
+    return getClientForUrl(unseal(tenantDbUrl))
   }
   // Fallback: legacy role cookie
   const role = request.cookies.get('erp_user_role')?.value

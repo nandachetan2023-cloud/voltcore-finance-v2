@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
     if (!grn) return NextResponse.json({ success: false, error: 'GRN not found' }, { status: 404 })
     if (grn.status === 'Posted') return NextResponse.json({ success: false, error: 'GRN is already posted' }, { status: 400 })
 
-    const denied = await assertPermission(pdb, body.actor || request.headers.get('x-actor-email') || '', 'INVENTORY_EDIT', {
+    const denied = await assertPermission(pdb, request.headers.get('x-actor-email') || body.actor || '', 'INVENTORY_EDIT', {
       request, module: 'Inventory', entityId: String(id), siteCode: grn.site?.siteCode ?? null,
     })
     if (!denied.allowed) return NextResponse.json({ success: false, error: denied.reason || 'Not allowed to post GRNs' }, { status: 403 })

@@ -9,7 +9,7 @@ import { toISODate } from '@/lib/iso-date'
 export const dynamic = 'force-dynamic'
 
 const n = (v: unknown) => Math.round(Math.max(0, Number(v) || 0) * 100) / 100
-const actorOf = (request: NextRequest, body?: { actor?: string }) => body?.actor || request.headers.get('x-actor-email') || ''
+const actorOf = (request: NextRequest, body?: { actor?: string }) => request.headers.get('x-actor-email') || body?.actor || ''
 
 // GET → challans (newest first) + default GL accounts for the form
 export async function GET(request: NextRequest) {

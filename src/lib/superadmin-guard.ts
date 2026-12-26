@@ -8,16 +8,13 @@
  * `PUT` re-hashed any password, with no check at all.
  *
  * The identity comes from the `erp_superadmin_auth` cookie set by
- * POST /api/superadmin/auth — it holds a SuperAdminUser id, which is verified
- * against the superadmin DB on every request (so deactivating an account takes
- * effect immediately). The `erp_user_role` cookie is deliberately NOT trusted
- * here: it is a plain value an HTTP client can set for itself, httpOnly only
- * stops page scripts from reading it, so it proves nothing about the caller.
+ * POST /api/superadmin/auth — a signed token (src/lib/session.ts) naming a
+ * SuperAdminUser, which is checked against the superadmin DB on every request, so
+ * deactivating the account or changing its password takes effect immediately.
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { superadminDb } from '@/lib/superadmin-db'
-
-export const SUPERADMIN_COOKIE = 'erp_superadmin_auth'
+import { SUPERADMIN_COOKIE, passwordMark, readToken } from '@/lib/session'
 
 export interface Superadmin {
   id: string
@@ -27,14 +24,14 @@ export interface Superadmin {
 
 /** The signed-in superadmin, or null. */
 export async function getSuperadmin(request: NextRequest): Promise<Superadmin | null> {
-  const id = request.cookies.get(SUPERADMIN_COOKIE)?.value?.trim()
-  if (!id) return null
+  const token = readToken('superadmin', request.cookies.get(SUPERADMIN_COOKIE)?.value)
+  if (!token) return null
   try {
     const sa = await superadminDb.superAdminUser.findUnique({
-      where: { id },
-      select: { id: true, email: true, name: true, isActive: true },
+      where: { id: token.id },
+      select: { id: true, email: true, name: true, isActive: true, password: true },
     })
-    if (!sa || !sa.isActive) return null
+    if (!sa || !sa.isActive || passwordMark(sa.password) !== token.pw) return null
     return { id: sa.id, email: sa.email, name: sa.name }
   } catch (e) {
     console.error('Superadmin guard lookup failed:', e)

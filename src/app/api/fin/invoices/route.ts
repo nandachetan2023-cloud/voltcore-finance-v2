@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
       finYear: deriveFinYear(record.invoiceDate),
       amount: record.grandTotal,
       link: 'fin-invoices',
-      actorEmail: body.actor || null,
+      actorEmail: request.headers.get('x-actor-email') || null,
       recipients: FIN_TEAM(site?.siteCode),
     })
 
